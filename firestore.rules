@@ -1,0 +1,726 @@
+rules_version = '2';
+
+// =============================================================================
+// Prototype Cloud Firestore Security Rules — Aplikasi CBT (Flutter + Firebase)
+// =============================================================================
+//
+// Ringkasan Perlindungan per Koleksi:
+// - default deny      : Semua path yang tidak terdaftar otomatis ditolak.
+// - users/{uid}       : Melindungi PII & peran (role). Siswa hanya bisa baca
+//                       dokumen sendiri, tidak bisa naikkan role ke 'admin',
+//                       tidak bisa hapus akun, dan hanya boleh mengikat
+//                       activeDeviceId sekali saat kosong/null (reset hanya
+//                       oleh admin).
+// - exams/{examId}    : Admin akses penuh. Siswa hanya boleh membaca ujian
+//                       dengan status == 'active'.
+//                       [PERINGATAN] Karena rules bekerja per dokumen (bukan
+//                       per field), siswa yang membaca ujian aktif masih bisa
+//                       melihat field `tokenCode`. Untuk kerahasiaan ketat,
+//                       pindahkan `tokenCode` ke `exam_secrets/{examId}` (hanya
+//                       admin/server) dan verifikasi token via Cloud Function.
+// - questions/{id}    : Admin akses penuh. Siswa hanya boleh membaca soal dari
+//                       ujian aktif DAN saat memiliki sesi aktif
+//                       ('in_progress' / 'warning'). Query klien WAJIB memakai
+//                       filter `.where('examId', isEqualTo: examId)` agar tidak
+//                       melebihi batas get()/exists() di Firestore.
+// - answer_keys/{id}  : Khusus admin (baca/tulis). Siswa sama sekali tidak
+//                       diizinkan membaca atau menulis kunci jawaban.
+// - sessions/{id}     : ID wajib `${examId}_${userId}`. Mencegah pembuatan sesi
+//                       palsu, overwrite, manipulasi waktu/device/seed/skor,
+//                       penurunan violationCount, auto-lock sebelum batas
+//                       maxViolations, serta membuka kunci ('locked') sendiri.
+// - answers/{id}      : ID wajib `${sessionId}_${questionId}`. Siswa hanya
+//                       bisa baca/tulis jawaban sesinya sendiri saat status
+//                       'in_progress' atau 'warning' dan waktu <= deadlineAt
+//                       (+ toleransi 30 detik). Tidak boleh hapus jawaban.
+// - violations/{id}   : Log audit pelanggaran yang bersifat append-only bagi
+//                       siswa (tidak boleh ubah/hapus) dengan enum valid,
+//                       durationMs >= 0, occurredAt == request.time, dan batas
+//                       panjang catatan.
+//
+// Catatan Hardening Produksi (PENTING):
+// 1. Pindahkan verifikasi token ujian (`exam_secrets/{examId}`), pembuatan
+//    sesi/deadlineAt server-side, pencatatan pelanggaran otoritatif, serta
+//    penilaian skor (`answer_keys` -> `sessions.score`) ke Cloud Functions.
+// 2. Pertimbangkan migrasi `isAdmin()` ke Firebase Auth Custom Claims
+//    (`request.auth.token.role == 'admin'`) agar tidak menambah 1 read Firestore
+//    di setiap request.
+// 3. Aktifkan Firebase App Check sebelum rilis produksi.
+// =============================================================================
+
+// =============================================================================
+// Assumed Data Model
+// =============================================================================
+//
+// Collection: users
+// Document ID: {uid} (harus sama dengan request.auth.uid / field uid)
+// Fields:
+//   - uid: string (required, immutable, == doc ID, 1..128 chars)
+//   - username: string (required, 1..50 chars, immutable for students)
+//   - name: string (required, 1..100 chars, immutable for students)
+//   - role: string (required, 'student' | 'admin', immutable for students)
+//   - classGroup: string (required, 0..50 chars, immutable for students)
+//   - activeDeviceId: string | null (optional, <= 128 chars; student may bind
+//     once from empty/null -> non-empty, only admin may reset/change)
+//
+// Collection: exams
+// Document ID: {examId}
+// Fields:
+//   - title: string (required, 1..200 chars)
+//   - durationMinutes: int (required, 1..600)
+//   - startsAt: timestamp (required)
+//   - endsAt: timestamp (required, > startsAt)
+//   - tokenCode: string (required, 0..32 chars if draft else 1..32 chars)
+//     NOTE: Move to exam_secrets/{examId} (admin/server-only) for strict secrecy.
+//   - maxViolations: int (required, 1..100)
+//   - shuffleQuestions: bool (required)
+//   - shuffleOptions: bool (required)
+//   - status: string (required, 'draft' | 'active' | 'closed')
+//
+// Collection: questions
+// Document ID: {questionId}
+// Fields:
+//   - examId: string (required, immutable, 1..128 chars, references exams/{examId})
+//   - text: string (required, 1..5000 chars)
+//   - imageUrl: string (required, '' or http/https URL <= 2048 chars)
+//   - points: int (required, 1..1000)
+//   - options: list<map> (required, 2..10 items; each map strictly has
+//     { optionId: string (1..64), text: string (1..1000) })
+//
+// Collection: answer_keys
+// Document ID: {questionId} (matches questions/{questionId})
+// Fields:
+//   - examId: string (required, immutable, 1..128 chars, matches question.examId)
+//   - correctOptionId: string (required, 1..64 chars)
+//
+// Collection: sessions
+// Document ID: {sessionId} (strictly "${examId}_${userId}")
+// Fields:
+//   - examId: string (required, immutable, 1..128 chars)
+//   - userId: string (required, immutable, 1..128 chars)
+//   - deviceId: string (required, immutable for students, 1..128 chars)
+//   - status: string (required, 'in_progress' | 'warning' | 'locked' |
+//     'submitted' | 'force_submitted')
+//   - startedAt: timestamp (required, immutable for students, == request.time on create)
+//   - deadlineAt: timestamp (required, immutable for students, > startedAt)
+//   - finishedAt: timestamp | null (optional, null/omitted unless submitted/force_submitted)
+//   - violationCount: int (required, 0..1000, monotonic non-decreasing for students)
+//   - questionSeed: int (required, immutable for students, >= 0)
+//   - score: number | null (optional, immutable for students, 0..100000)
+//
+// Collection: answers
+// Document ID: {answerId} (strictly "${sessionId}_${questionId}")
+// Fields:
+//   - sessionId: string (required, immutable, 3..260 chars)
+//   - questionId: string (required, immutable, 1..128 chars)
+//   - selectedOptionId: string (required, '' or valid optionId, <= 64 chars)
+//   - updatedAt: timestamp (required, == request.time for students)
+//
+// Collection: violations
+// Document ID: {violationId}
+// Fields:
+//   - sessionId: string (required, immutable, 3..260 chars)
+//   - type: string (required, 'app_background' | 'split_screen' | 'floating_window' |
+//     'tab_switch' | 'fullscreen_exit' | 'screen_capture' | 'session_conflict')
+//   - durationMs: int (required, 0..86400000)
+//   - occurredAt: timestamp (required, immutable, == request.time for students)
+//   - note: string (required, 0..500 chars)
+//
+// =============================================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // =========================================================================
+    // Generic Helper Functions
+    // =========================================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Peran admin dibaca dari dokumen /users/{uid} (bukan dari payload klien).
+    // Bootstrap akun admin pertama dilakukan via Firebase Console / Admin SDK.
+    function isAdmin() {
+      return isAuthenticated() &&
+             exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+             get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('role', '') == 'admin';
+    }
+
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidUrl(url) {
+      return url is string &&
+             url.size() <= 2048 &&
+             (url.matches('^https://.*') || url.matches('^http://.*'));
+    }
+
+    // =========================================================================
+    // Cross-Document Lookup Helpers
+    // =========================================================================
+
+    function userDocPath(uid) {
+      return /databases/$(database)/documents/users/$(uid);
+    }
+
+    function examDocPath(examId) {
+      return /databases/$(database)/documents/exams/$(examId);
+    }
+
+    function questionDocPath(questionId) {
+      return /databases/$(database)/documents/questions/$(questionId);
+    }
+
+    function sessionDocPath(sessionId) {
+      return /databases/$(database)/documents/sessions/$(sessionId);
+    }
+
+    function isExamActive(examId) {
+      let ep = examDocPath(examId);
+      return exists(ep) && get(ep).data.get('status', '') == 'active';
+    }
+
+    function matchesActiveDevice(uid, deviceId) {
+      let up = userDocPath(uid);
+      return exists(up) &&
+             get(up).data.get('activeDeviceId', '') is string &&
+             get(up).data.get('activeDeviceId', '').size() > 0 &&
+             get(up).data.get('activeDeviceId', '') == deviceId;
+    }
+
+    function isOwnSessionId(sessionId) {
+      let suffix = '_' + request.auth.uid;
+      return sessionId is string &&
+             sessionId.size() > suffix.size() &&
+             sessionId[sessionId.size() - suffix.size() : sessionId.size()] == suffix;
+    }
+
+    function isSessionOwner(sessionId) {
+      let sp = sessionDocPath(sessionId);
+      return isAuthenticated() &&
+             exists(sp) &&
+             get(sp).data.get('userId', '') == request.auth.uid;
+    }
+
+    function hasActiveStudentSession(examId) {
+      let sp = sessionDocPath(examId + '_' + request.auth.uid);
+      return isAuthenticated() &&
+             exists(sp) &&
+             get(sp).data.get('userId', '') == request.auth.uid &&
+             get(sp).data.get('status', '') in ['in_progress', 'warning'];
+    }
+
+    function isSessionWritableByStudent(sessionId) {
+      let sp = sessionDocPath(sessionId);
+      return isAuthenticated() &&
+             exists(sp) &&
+             get(sp).data.get('userId', '') == request.auth.uid &&
+             get(sp).data.get('status', '') in ['in_progress', 'warning'] &&
+             request.time <= get(sp).data.deadlineAt + duration.value(30, 's');
+    }
+
+    function isSessionOpenForViolationLog(sessionId) {
+      let sp = sessionDocPath(sessionId);
+      return isAuthenticated() &&
+             exists(sp) &&
+             get(sp).data.get('userId', '') == request.auth.uid &&
+             get(sp).data.get('status', '') in ['in_progress', 'warning', 'locked'];
+    }
+
+    // =========================================================================
+    // Domain Validators (DIPANGGIL pada CREATE maupun UPDATE)
+    // =========================================================================
+
+    // --- 1. Users ---
+    function isValidNullableDeviceId(data) {
+      return !('activeDeviceId' in data) ||
+             data.activeDeviceId == null ||
+             (data.activeDeviceId is string && data.activeDeviceId.size() <= 128);
+    }
+
+    function isCurrentDeviceEmpty(data) {
+      return !('activeDeviceId' in data) ||
+             data.activeDeviceId == null ||
+             data.activeDeviceId == '';
+    }
+
+    function isNewDeviceNonEmpty(data) {
+      return 'activeDeviceId' in data &&
+             isValidString(data.activeDeviceId, 1, 128);
+    }
+
+    function isValidStudentDeviceUpdate() {
+      let deviceUnchanged = (
+        !('activeDeviceId' in resource.data) &&
+        !('activeDeviceId' in request.resource.data)
+      ) || (
+        ('activeDeviceId' in resource.data) &&
+        ('activeDeviceId' in request.resource.data) &&
+        request.resource.data.activeDeviceId == resource.data.activeDeviceId
+      );
+      return deviceUnchanged ||
+             (isCurrentDeviceEmpty(resource.data) && isNewDeviceNonEmpty(request.resource.data));
+    }
+
+    function isValidUser(data, docUid) {
+      return hasRequiredFields(data, ['uid', 'username', 'name', 'role', 'classGroup']) &&
+             hasOnlyAllowedFields(data, ['uid', 'username', 'name', 'role', 'classGroup', 'activeDeviceId']) &&
+             isValidString(data.uid, 1, 128) &&
+             data.uid == docUid &&
+             isValidString(data.username, 1, 50) &&
+             isValidString(data.name, 1, 100) &&
+             data.role is string && data.role in ['student', 'admin'] &&
+             isValidString(data.classGroup, 0, 50) &&
+             isValidNullableDeviceId(data);
+    }
+
+    // --- 2. Exams ---
+    function isValidExam(data) {
+      return hasRequiredFields(data, [
+               'title', 'durationMinutes', 'startsAt', 'endsAt',
+               'tokenCode', 'maxViolations', 'shuffleQuestions',
+               'shuffleOptions', 'status'
+             ]) &&
+             hasOnlyAllowedFields(data, [
+               'title', 'durationMinutes', 'startsAt', 'endsAt',
+               'tokenCode', 'maxViolations', 'shuffleQuestions',
+               'shuffleOptions', 'status'
+             ]) &&
+             isValidString(data.title, 1, 200) &&
+             data.durationMinutes is int &&
+             data.durationMinutes >= 1 &&
+             data.durationMinutes <= 600 &&
+             data.startsAt is timestamp &&
+             data.endsAt is timestamp &&
+             data.endsAt > data.startsAt &&
+             data.tokenCode is string &&
+             data.tokenCode.size() <= 32 &&
+             (data.status == 'draft' || data.tokenCode.size() >= 1) &&
+             data.maxViolations is int &&
+             data.maxViolations >= 1 &&
+             data.maxViolations <= 100 &&
+             data.shuffleQuestions is bool &&
+             data.shuffleOptions is bool &&
+             data.status is string &&
+             data.status in ['draft', 'active', 'closed'];
+    }
+
+    // --- 3. Questions ---
+    function isValidQuestionOption(opt) {
+      return opt is map &&
+             hasRequiredFields(opt, ['optionId', 'text']) &&
+             hasOnlyAllowedFields(opt, ['optionId', 'text']) &&
+             isValidString(opt.optionId, 1, 64) &&
+             isValidString(opt.text, 1, 1000);
+    }
+
+    // CEL tidak mendukung loop; setiap elemen (maks 10 opsi) divalidasi eksplisit.
+    function isValidQuestionOptions(options) {
+      return options is list &&
+             options.size() >= 2 &&
+             options.size() <= 10 &&
+             isValidQuestionOption(options[0]) &&
+             isValidQuestionOption(options[1]) &&
+             (options.size() < 3 || isValidQuestionOption(options[2])) &&
+             (options.size() < 4 || isValidQuestionOption(options[3])) &&
+             (options.size() < 5 || isValidQuestionOption(options[4])) &&
+             (options.size() < 6 || isValidQuestionOption(options[5])) &&
+             (options.size() < 7 || isValidQuestionOption(options[6])) &&
+             (options.size() < 8 || isValidQuestionOption(options[7])) &&
+             (options.size() < 9 || isValidQuestionOption(options[8])) &&
+             (options.size() < 10 || isValidQuestionOption(options[9]));
+    }
+
+    function isValidQuestion(data) {
+      return hasRequiredFields(data, ['examId', 'text', 'imageUrl', 'points', 'options']) &&
+             hasOnlyAllowedFields(data, ['examId', 'text', 'imageUrl', 'points', 'options']) &&
+             isValidString(data.examId, 1, 128) &&
+             isValidString(data.text, 1, 5000) &&
+             data.imageUrl is string &&
+             data.imageUrl.size() <= 2048 &&
+             (data.imageUrl == '' || isValidUrl(data.imageUrl)) &&
+             data.points is int &&
+             data.points >= 1 &&
+             data.points <= 1000 &&
+             isValidQuestionOptions(data.options);
+    }
+
+    // --- 4. Answer Keys ---
+    function isValidAnswerKey(data) {
+      return hasRequiredFields(data, ['examId', 'correctOptionId']) &&
+             hasOnlyAllowedFields(data, ['examId', 'correctOptionId']) &&
+             isValidString(data.examId, 1, 128) &&
+             isValidString(data.correctOptionId, 1, 64);
+    }
+
+    // --- 5. Sessions ---
+    function isValidSession(data, sessionId) {
+      return hasRequiredFields(data, [
+               'examId', 'userId', 'deviceId', 'status',
+               'startedAt', 'deadlineAt', 'violationCount', 'questionSeed'
+             ]) &&
+             hasOnlyAllowedFields(data, [
+               'examId', 'userId', 'deviceId', 'status',
+               'startedAt', 'deadlineAt', 'finishedAt',
+               'violationCount', 'questionSeed', 'score'
+             ]) &&
+             isValidString(data.examId, 1, 128) &&
+             isValidString(data.userId, 1, 128) &&
+             sessionId == data.examId + '_' + data.userId &&
+             isValidString(data.deviceId, 1, 128) &&
+             data.status is string &&
+             data.status in ['in_progress', 'warning', 'locked', 'submitted', 'force_submitted'] &&
+             data.startedAt is timestamp &&
+             data.deadlineAt is timestamp &&
+             data.deadlineAt > data.startedAt &&
+             (!('finishedAt' in data) ||
+              data.finishedAt == null ||
+              (data.finishedAt is timestamp && data.finishedAt >= data.startedAt)) &&
+             data.violationCount is int &&
+             data.violationCount >= 0 &&
+             data.violationCount <= 1000 &&
+             data.questionSeed is int &&
+             data.questionSeed >= 0 &&
+             (!('score' in data) ||
+              data.score == null ||
+              (data.score is number && data.score >= 0 && data.score <= 100000));
+    }
+
+    function isValidSessionStartTiming(examData, data) {
+      let maxDurationDeadline = request.time + duration.value(examData.durationMinutes, 'm');
+      return examData.status == 'active' &&
+             request.time >= examData.startsAt &&
+             request.time <= examData.endsAt &&
+             data.deadlineAt > request.time &&
+             data.deadlineAt <= maxDurationDeadline + duration.value(60, 's') &&
+             data.deadlineAt <= examData.endsAt + duration.value(60, 's');
+    }
+
+    function isValidStudentSessionCreate(data, sessionId) {
+      let ep = examDocPath(data.examId);
+      return isOwner(data.userId) &&
+             !exists(sessionDocPath(sessionId)) &&
+             data.status == 'in_progress' &&
+             data.violationCount == 0 &&
+             data.startedAt == request.time &&
+             (!('finishedAt' in data) || data.finishedAt == null) &&
+             (!('score' in data) || data.score == null) &&
+             matchesActiveDevice(request.auth.uid, data.deviceId) &&
+             exists(ep) &&
+             isValidSessionStartTiming(get(ep).data, data);
+    }
+
+    function isValidStudentSessionTransition(oldStatus, newStatus, oldV, newV, maxV, data) {
+      let finishedAtUnset = !('finishedAt' in data) || data.finishedAt == null;
+      return oldStatus in ['in_progress', 'warning'] &&
+             newV >= oldV &&
+             (
+               // Tetap in_progress: hanya boleh jika masih di bawah batas auto-lock
+               (oldStatus == 'in_progress' && newStatus == 'in_progress' &&
+                newV < maxV && finishedAtUnset) ||
+               // Masuk/tetap warning: harus ada kenaikan pelanggaran dari in_progress
+               // dan masih di bawah maxViolations
+               (newStatus == 'warning' &&
+                ((oldStatus == 'in_progress' && newV > oldV) ||
+                 (oldStatus == 'warning' && newV >= oldV)) &&
+                newV < maxV && finishedAtUnset) ||
+               // Auto-lock hanya diizinkan saat violationCount mencapai maxViolations
+               (newStatus == 'locked' && newV >= maxV && finishedAtUnset) ||
+               // Submit ujian: violationCount tidak boleh diubah bersamaan saat submit
+               // dan finishedAt wajib waktu server (request.time)
+               (newStatus == 'submitted' &&
+                newV == oldV &&
+                'finishedAt' in data &&
+                data.finishedAt == request.time)
+             );
+    }
+
+    function isValidStudentSessionUpdate() {
+      let ep = examDocPath(resource.data.examId);
+      return isOwner(resource.data.userId) &&
+             request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['status', 'violationCount', 'finishedAt']) &&
+             areImmutableFieldsUnchanged([
+               'deviceId', 'userId', 'examId', 'startedAt',
+               'deadlineAt', 'questionSeed', 'score'
+             ]) &&
+             exists(ep) &&
+             isValidStudentSessionTransition(
+               resource.data.status,
+               request.resource.data.status,
+               resource.data.violationCount,
+               request.resource.data.violationCount,
+               get(ep).data.maxViolations,
+               request.resource.data
+             );
+    }
+
+    // --- 6. Answers ---
+    function optionMatchesAt(options, index, selectedOptionId) {
+      return options.size() > index &&
+             options[index] is map &&
+             'optionId' in options[index] &&
+             options[index].optionId == selectedOptionId;
+    }
+
+    function isValidSelectedOption(options, selectedOptionId) {
+      return selectedOptionId == '' ||
+             (options is list && (
+               optionMatchesAt(options, 0, selectedOptionId) ||
+               optionMatchesAt(options, 1, selectedOptionId) ||
+               optionMatchesAt(options, 2, selectedOptionId) ||
+               optionMatchesAt(options, 3, selectedOptionId) ||
+               optionMatchesAt(options, 4, selectedOptionId) ||
+               optionMatchesAt(options, 5, selectedOptionId) ||
+               optionMatchesAt(options, 6, selectedOptionId) ||
+               optionMatchesAt(options, 7, selectedOptionId) ||
+               optionMatchesAt(options, 8, selectedOptionId) ||
+               optionMatchesAt(options, 9, selectedOptionId)
+             ));
+    }
+
+    function isValidAnswerQuestion(sessionId, questionId, selectedOptionId) {
+      let sp = sessionDocPath(sessionId);
+      let qp = questionDocPath(questionId);
+      return exists(qp) &&
+             get(qp).data.examId == get(sp).data.examId &&
+             isValidSelectedOption(get(qp).data.options, selectedOptionId);
+    }
+
+    function isValidAnswer(data, answerId) {
+      return hasRequiredFields(data, ['sessionId', 'questionId', 'selectedOptionId', 'updatedAt']) &&
+             hasOnlyAllowedFields(data, ['sessionId', 'questionId', 'selectedOptionId', 'updatedAt']) &&
+             isValidString(data.sessionId, 3, 260) &&
+             isValidString(data.questionId, 1, 128) &&
+             answerId == data.sessionId + '_' + data.questionId &&
+             data.selectedOptionId is string &&
+             data.selectedOptionId.size() <= 64 &&
+             data.updatedAt is timestamp;
+    }
+
+    // --- 7. Violations ---
+    function isValidViolation(data) {
+      return hasRequiredFields(data, ['sessionId', 'type', 'durationMs', 'occurredAt', 'note']) &&
+             hasOnlyAllowedFields(data, ['sessionId', 'type', 'durationMs', 'occurredAt', 'note']) &&
+             isValidString(data.sessionId, 3, 260) &&
+             data.type is string &&
+             data.type in [
+               'app_background', 'split_screen', 'floating_window',
+               'tab_switch', 'fullscreen_exit', 'screen_capture',
+               'session_conflict'
+             ] &&
+             data.durationMs is int &&
+             data.durationMs >= 0 &&
+             data.durationMs <= 86400000 &&
+             data.occurredAt is timestamp &&
+             data.note is string &&
+             data.note.size() <= 500;
+    }
+
+    // =========================================================================
+    // Collection Rules
+    // =========================================================================
+
+    // 1. users/{uid}
+    match /users/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+
+      allow create: if isValidUser(request.resource.data, uid) &&
+                       (
+                         isAdmin() ||
+                         (isOwner(uid) && request.resource.data.role == 'student')
+                       );
+
+      allow update: if isValidUser(request.resource.data, uid) &&
+                       (
+                         (isAdmin() && areImmutableFieldsUnchanged(['uid'])) ||
+                         (
+                           isOwner(uid) &&
+                           request.resource.data.role == resource.data.role &&
+                           request.resource.data.diff(resource.data).affectedKeys()
+                             .hasOnly(['activeDeviceId']) &&
+                           isValidStudentDeviceUpdate()
+                         )
+                       );
+
+      allow delete: if isAdmin();
+    }
+
+    // 2. exams/{examId}
+    // PERINGATAN: Pindahkan `tokenCode` ke `exam_secrets/{examId}` (ditolak
+    // default-deny untuk klien) agar siswa tidak bisa membaca token ujian aktif.
+    match /exams/{examId} {
+      allow read: if isAdmin() ||
+                     (isAuthenticated() && resource.data.status == 'active');
+
+      allow create: if isAdmin() && isValidExam(request.resource.data);
+
+      allow update: if isAdmin() && isValidExam(request.resource.data);
+
+      allow delete: if isAdmin();
+    }
+
+    // 3. questions/{questionId}
+    // Query siswa WAJIB memfilter `.where('examId', isEqualTo: examId)` dan
+    // siswa harus sudah memiliki sesi aktif ('in_progress' / 'warning').
+    // Jika perlu menampilkan jumlah soal sebelum ujian dimulai, simpan field
+    // `questionCount` pada dokumen exams/{examId}.
+    match /questions/{questionId} {
+      allow read: if isAdmin() ||
+                     (
+                       isAuthenticated() &&
+                       resource.data.examId is string &&
+                       isExamActive(resource.data.examId) &&
+                       hasActiveStudentSession(resource.data.examId)
+                     );
+
+      allow create: if isAdmin() &&
+                       isValidQuestion(request.resource.data) &&
+                       existsAfter(examDocPath(request.resource.data.examId));
+
+      allow update: if isAdmin() &&
+                       isValidQuestion(request.resource.data) &&
+                       areImmutableFieldsUnchanged(['examId']) &&
+                       existsAfter(examDocPath(request.resource.data.examId));
+
+      allow delete: if isAdmin();
+    }
+
+    // 4. answer_keys/{questionId}
+    // Akses eksklusif admin; siswa dilarang keras membaca atau menulis.
+    match /answer_keys/{questionId} {
+      allow read: if isAdmin();
+
+      allow create: if isAdmin() &&
+                       isValidAnswerKey(request.resource.data) &&
+                       existsAfter(questionDocPath(questionId)) &&
+                       getAfter(questionDocPath(questionId)).data.examId ==
+                         request.resource.data.examId;
+
+      allow update: if isAdmin() &&
+                       isValidAnswerKey(request.resource.data) &&
+                       areImmutableFieldsUnchanged(['examId']);
+
+      allow delete: if isAdmin();
+    }
+
+    // 5. sessions/{sessionId}  (ID: "${examId}_${userId}")
+    // `get` mengizinkan pengecekan dokumen milik sendiri yang belum ada
+    // (`resource == null`), sedangkan `list` wajib memfilter `userId == auth.uid`.
+    match /sessions/{sessionId} {
+      allow get: if isAdmin() ||
+                    (
+                      isAuthenticated() &&
+                      (
+                        (resource == null && isOwnSessionId(sessionId)) ||
+                        (resource != null && resource.data.userId == request.auth.uid)
+                      )
+                    );
+
+      allow list: if isAdmin() ||
+                     (isAuthenticated() && resource.data.userId == request.auth.uid);
+
+      allow create: if isValidSession(request.resource.data, sessionId) &&
+                       (
+                         isAdmin() ||
+                         isValidStudentSessionCreate(request.resource.data, sessionId)
+                       );
+
+      allow update: if isValidSession(request.resource.data, sessionId) &&
+                       (
+                         (isAdmin() && areImmutableFieldsUnchanged(['examId', 'userId'])) ||
+                         isValidStudentSessionUpdate()
+                       );
+
+      allow delete: if isAdmin();
+    }
+
+    // 6. answers/{answerId}  (ID: "${sessionId}_${questionId}")
+    // Catatan offline sync: karena setiap jawaban memeriksa questions/{questionId},
+    // jika memakai WriteBatch untuk sinkronisasi offline, pecah per <= 15 dokumen
+    // agar tidak melampaui batas 20 lookup Firestore per batch.
+    match /answers/{answerId} {
+      allow read: if isAdmin() ||
+                     (isAuthenticated() && isSessionOwner(resource.data.sessionId));
+
+      allow create: if isValidAnswer(request.resource.data, answerId) &&
+                       (
+                         isAdmin() ||
+                         (
+                           isSessionWritableByStudent(request.resource.data.sessionId) &&
+                           request.resource.data.updatedAt == request.time &&
+                           isValidAnswerQuestion(
+                             request.resource.data.sessionId,
+                             request.resource.data.questionId,
+                             request.resource.data.selectedOptionId
+                           )
+                         )
+                       );
+
+      allow update: if isValidAnswer(request.resource.data, answerId) &&
+                       areImmutableFieldsUnchanged(['sessionId', 'questionId']) &&
+                       (
+                         isAdmin() ||
+                         (
+                           request.resource.data.diff(resource.data).affectedKeys()
+                             .hasOnly(['selectedOptionId', 'updatedAt']) &&
+                           isSessionWritableByStudent(resource.data.sessionId) &&
+                           request.resource.data.updatedAt == request.time &&
+                           isValidAnswerQuestion(
+                             resource.data.sessionId,
+                             resource.data.questionId,
+                             request.resource.data.selectedOptionId
+                           )
+                         )
+                       );
+
+      allow delete: if isAdmin();
+    }
+
+    // 7. violations/{violationId}
+    match /violations/{violationId} {
+      allow read: if isAdmin() ||
+                     (isAuthenticated() && isSessionOwner(resource.data.sessionId));
+
+      allow create: if isValidViolation(request.resource.data) &&
+                       (
+                         (isAdmin() && exists(sessionDocPath(request.resource.data.sessionId))) ||
+                         (
+                           isSessionOpenForViolationLog(request.resource.data.sessionId) &&
+                           request.resource.data.occurredAt == request.time
+                         )
+                       );
+
+      allow update: if isAdmin() &&
+                       isValidViolation(request.resource.data) &&
+                       areImmutableFieldsUnchanged(['sessionId', 'occurredAt']);
+
+      allow delete: if isAdmin();
+    }
+
+    // =========================================================================
+    // Default Deny — Semua path lain (termasuk exam_secrets/{examId}) ditolak
+    // =========================================================================
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
