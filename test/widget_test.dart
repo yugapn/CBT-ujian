@@ -1,17 +1,19 @@
-import 'package:cbt_app/main.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:cbt_app/main.dart';
+
 void main() {
-  testWidgets('halaman login tampil dan bisa masuk ke preview siswa', (
-    WidgetTester tester,
-  ) async {
-    await tester.pumpWidget(const CbtApp());
-    expect(find.text('CBT PKL'), findsOneWidget);
-    expect(find.text('Masuk sebagai Siswa (Preview)'), findsOneWidget);
+  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
+    await tester.pumpWidget(const MyApp());
 
-    await tester.tap(find.text('Masuk sebagai Siswa (Preview)'));
-    await tester.pumpAndSettle();
+    expect(find.text('0'), findsOneWidget);
+    expect(find.text('1'), findsNothing);
 
-    expect(find.text('Daftar Ujian'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.add));
+    await tester.pump();
+
+    expect(find.text('0'), findsNothing);
+    expect(find.text('1'), findsOneWidget);
   });
 }
