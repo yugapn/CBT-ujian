@@ -43,8 +43,3 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
-
-# Build obfuscation symbols & local secrets
-debug-info/
-.env*
-
