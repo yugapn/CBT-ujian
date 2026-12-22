@@ -1,20 +1,30 @@
 "use client";
 
-import type { CoverCardItem } from "@/lib/admin-data";
+export interface CoverCardDisplay {
+  id: string;
+  title: string;
+  subtitle: string;
+  status: string;
+  progress: number;
+  coverBg: string;
+  ribbon: string;
+  accent: string;
+  motif: "grid" | "rings" | "diagonal" | "waves";
+}
 
 export function ExamCoverCard({
   card,
   onClick,
 }: {
-  card: CoverCardItem;
+  card: CoverCardDisplay;
   onClick: () => void;
 }) {
   const statusClass =
-    card.status === "Berlangsung"
+    card.status === "Berlangsung" || card.status === "Belum"
       ? "bg-[#D05151] text-[#FFFFFF]"
-      : card.status === "Siap"
+      : card.status === "Siap" || card.status === "Terbit"
         ? "bg-[#81B4B5] text-[#112840]"
-        : card.status === "Selesai"
+        : card.status === "Selesai" || card.status === "Terjadwal"
           ? "bg-[#CFE8E9] text-[#112840]"
           : "bg-[#FFFFFF]/90 text-[#112840]";
 

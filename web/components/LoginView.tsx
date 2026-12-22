@@ -4,6 +4,7 @@ import {
   AlertCircle,
   Eye,
   EyeOff,
+  GraduationCap,
   Info,
   Lock,
   Mail,
@@ -13,6 +14,11 @@ import {
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { ADMIN_PROFILE } from "@/lib/admin-data";
+import {
+  GURU_DEMO_ACCOUNTS,
+  GURU_STORAGE_KEY,
+  type GuruAccount,
+} from "@/lib/guru-data";
 import { ThemeToggle } from "./ThemeToggle";
 
 export function LoginView() {
@@ -43,9 +49,29 @@ export function LoginView() {
       return;
     }
 
-    setErrorMsg(
-      "Email atau password tidak sesuai. Untuk pratinjau Admin, gunakan akun demo di bawah.",
+    const foundGuru = GURU_DEMO_ACCOUNTS.find(
+      (acc) =>
+        acc.email.toLowerCase() === trimmedEmail &&
+        acc.passwordDemo === trimmedPass,
     );
+
+    if (foundGuru) {
+      saveGuruSession(foundGuru);
+      router.push("/guru");
+      return;
+    }
+
+    setErrorMsg(
+      "Email atau password tidak sesuai. Silakan gunakan salah satu akun demo di bawah.",
+    );
+  };
+
+  const saveGuruSession = (acc: GuruAccount) => {
+    try {
+      window.sessionStorage.setItem(GURU_STORAGE_KEY, acc.id);
+    } catch {
+      // sessionStorage tidak tersedia
+    }
   };
 
   const quickLoginAdmin = () => {
@@ -53,6 +79,14 @@ export function LoginView() {
     setPassword(ADMIN_PROFILE.passwordDemo);
     setErrorMsg("");
     router.push("/admin");
+  };
+
+  const quickLoginGuru = (acc: GuruAccount) => {
+    setEmail(acc.email);
+    setPassword(acc.passwordDemo);
+    setErrorMsg("");
+    saveGuruSession(acc);
+    router.push("/guru");
   };
 
   return (
@@ -236,7 +270,7 @@ export function LoginView() {
                 className="text-[11px] font-bold uppercase tracking-wider text-center"
                 style={{ color: "var(--text-muted)" }}
               >
-                Akun Demo Admin
+                Akun Demo
               </p>
               <button
                 type="button"
@@ -270,6 +304,44 @@ export function LoginView() {
                   Masuk
                 </span>
               </button>
+
+              {GURU_DEMO_ACCOUNTS.map((acc) => (
+                <button
+                  key={acc.id}
+                  type="button"
+                  onClick={() => quickLoginGuru(acc)}
+                  className="flex w-full items-center justify-between gap-3 rounded-2xl border px-3.5 py-2.5 text-left cursor-pointer transition-colors"
+                  style={{
+                    backgroundColor: "var(--bg-card)",
+                    borderColor: "var(--border-subtle)",
+                  }}
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#81B4B5]/20 text-[#1E4358]">
+                      <GraduationCap className="h-4 w-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <span
+                        className="block text-xs font-bold truncate"
+                        style={{ color: "var(--text-primary)" }}
+                      >
+                        {acc.subjects.length === 2
+                          ? "Guru 2 Mapel (PABP & DPK)"
+                          : "Guru 1 Mapel (PABP)"}
+                      </span>
+                      <span
+                        className="block text-[11px] truncate"
+                        style={{ color: "var(--text-muted)" }}
+                      >
+                        {acc.email} • {acc.passwordDemo}
+                      </span>
+                    </div>
+                  </div>
+                  <span className="shrink-0 rounded-full bg-[#1E4358] px-2.5 py-1 text-[10px] font-bold text-white">
+                    Masuk
+                  </span>
+                </button>
+              ))}
             </div>
           </div>
         </section>

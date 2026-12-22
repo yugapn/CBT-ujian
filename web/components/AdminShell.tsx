@@ -71,7 +71,7 @@ function MenuIcon({ menuKey }: { menuKey: AdminMenuKey }) {
 export function AdminShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [isHovering, setIsHovering] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -108,7 +108,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
     syncSlider();
     window.addEventListener("resize", syncSlider);
     return () => window.removeEventListener("resize", syncSlider);
-  }, [pathname, sidebarOpen, syncSlider]);
+  }, [pathname, collapsed, syncSlider]);
 
   useEffect(() => {
     const onOutside = (e: MouseEvent) => {
@@ -133,75 +133,125 @@ export function AdminShell({ children }: { children: ReactNode }) {
     setNotifs((prev) => prev.map((n) => (n.id === id ? { ...n, status } : n)));
   };
 
-  const renderSidebarInner = (isMobile: boolean) => (
-    <div className="sidebar-inner">
-      {/* Header profil admin */}
-      <div className="pb-5 flex items-start justify-between gap-2">
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border-2 border-[#CFE8E9] bg-[#D05151] text-xs font-extrabold text-white">
-            {ADMIN_PROFILE.initials}
-          </div>
-          <div className="min-w-0">
-            <p className="truncate text-sm font-bold text-white leading-tight">
-              {ADMIN_PROFILE.name}
-            </p>
-            <span className="mt-1 inline-block rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-semibold text-[#CFE8E9]">
-              {ADMIN_PROFILE.roleLabel}
-            </span>
-          </div>
-        </div>
-        <button
-          type="button"
-          onClick={() =>
-            isMobile ? setMobileOpen(false) : setSidebarOpen(false)
-          }
-          title="Sembunyikan Sidebar"
-          aria-label="Sembunyikan Sidebar"
-          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#CFE8E9] hover:bg-white/10 hover:text-white cursor-pointer"
+  const renderSidebarInner = (isMobile: boolean) => {
+    const isCollapsed = !isMobile && collapsed;
+
+    return (
+      <div className="sidebar-inner">
+        {/* Header profil admin + satu tombol tutup/buka di dalam sidebar */}
+        <div
+          className={`pb-5 flex ${
+            isCollapsed
+              ? "flex-col items-center gap-3"
+              : "items-start justify-between gap-2 overflow-hidden"
+          }`}
         >
-          <PanelLeftClose className="h-4 w-4" />
-        </button>
-      </div>
-
-      {/* Daftar 7 menu Admin sesuai backlog */}
-      <nav
-        ref={isMobile ? undefined : navRef}
-        className="sidebar-nav flex-1 overflow-y-auto no-scrollbar"
-        aria-label="Menu Admin"
-      >
-        {!isMobile && (
-          <div ref={sliderRef} className="nav-slider" aria-hidden="true" />
-        )}
-        {ADMIN_MENUS.map((item) => {
-          const isActive = activeMenu.key === item.key;
-          return (
-            <div key={item.key}>
-              {item.dividerBefore && (
-                <div className="my-2.5 border-t border-[#81B4B5]/20" />
-              )}
-              <Link
-                href={item.href}
-                onClick={() => isMobile && setMobileOpen(false)}
-                className={`nav-link ${isActive ? "active" : ""}`}
-                style={{ "--item-accent": item.accent } as CSSProperties}
-              >
-                <MenuIcon menuKey={item.key} />
-                <span className="truncate">{item.label}</span>
-              </Link>
+          <div
+            className={`flex items-center gap-3 min-w-0 ${
+              isCollapsed ? "justify-center" : ""
+            }`}
+          >
+            <div
+              title={
+                isCollapsed
+                  ? `${ADMIN_PROFILE.name} — ${ADMIN_PROFILE.roleLabel}`
+                  : undefined
+              }
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border-2 border-[#CFE8E9] bg-[#D05151] text-xs font-extrabold text-white"
+            >
+              {ADMIN_PROFILE.initials}
             </div>
-          );
-        })}
-      </nav>
+            {!isCollapsed && (
+              <div className="min-w-0">
+                <p className="truncate whitespace-nowrap text-sm font-bold text-white leading-tight">
+                  {ADMIN_PROFILE.name}
+                </p>
+                <span className="mt-1 inline-block whitespace-nowrap rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-semibold text-[#CFE8E9]">
+                  {ADMIN_PROFILE.roleLabel}
+                </span>
+              </div>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() =>
+              isMobile ? setMobileOpen(false) : setCollapsed((prev) => !prev)
+            }
+            title={
+              isMobile
+                ? "Tutup Menu"
+                : isCollapsed
+                  ? "Buka Sidebar"
+                  : "Ciutkan Sidebar"
+            }
+            aria-label={
+              isMobile
+                ? "Tutup Menu"
+                : isCollapsed
+                  ? "Buka Sidebar"
+                  : "Ciutkan Sidebar"
+            }
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#CFE8E9] hover:bg-white/10 hover:text-white cursor-pointer transition-colors"
+          >
+            {isCollapsed ? (
+              <PanelLeftOpen className="h-4 w-4" />
+            ) : (
+              <PanelLeftClose className="h-4 w-4" />
+            )}
+          </button>
+        </div>
 
-      {/* Footer Keluar */}
-      <div className="pt-3 border-t border-[#81B4B5]/20">
-        <Link href="/login" className="nav-link">
-          <LogOut className="nav-icon text-[#D68583]" />
-          <span>Keluar</span>
-        </Link>
+        {/* Daftar 7 menu Admin sesuai backlog */}
+        <nav
+          ref={isMobile ? undefined : navRef}
+          className="sidebar-nav flex-1 overflow-y-auto no-scrollbar"
+          aria-label="Menu Admin"
+        >
+          {!isMobile && (
+            <div ref={sliderRef} className="nav-slider" aria-hidden="true" />
+          )}
+          {ADMIN_MENUS.map((item) => {
+            const isActive = activeMenu.key === item.key;
+            return (
+              <div key={item.key}>
+                {item.dividerBefore && (
+                  <div className="my-2.5 border-t border-[#81B4B5]/20" />
+                )}
+                <Link
+                  href={item.href}
+                  onClick={() => isMobile && setMobileOpen(false)}
+                  title={isCollapsed ? item.label : undefined}
+                  aria-label={isCollapsed ? item.label : undefined}
+                  className={`nav-link ${isActive ? "active" : ""}`}
+                  style={{ "--item-accent": item.accent } as CSSProperties}
+                >
+                  <MenuIcon menuKey={item.key} />
+                  {!isCollapsed && (
+                    <span className="truncate whitespace-nowrap">
+                      {item.label}
+                    </span>
+                  )}
+                </Link>
+              </div>
+            );
+          })}
+        </nav>
+
+        {/* Footer Keluar */}
+        <div className="pt-3 border-t border-[#81B4B5]/20">
+          <Link
+            href="/login"
+            title={isCollapsed ? "Keluar" : undefined}
+            aria-label={isCollapsed ? "Keluar" : undefined}
+            className="nav-link"
+          >
+            <LogOut className="nav-icon text-[#D68583]" />
+            {!isCollapsed && <span className="whitespace-nowrap">Keluar</span>}
+          </Link>
+        </div>
       </div>
-    </div>
-  );
+    );
+  };
 
   return (
     <AdminSearchContext.Provider value={{ searchQuery, setSearchQuery }}>
@@ -209,11 +259,10 @@ export function AdminShell({ children }: { children: ReactNode }) {
         className="admin-shell"
         style={{ "--active-accent": activeMenu.accent } as CSSProperties}
       >
-        {/* Sidebar Desktop */}
+        {/* Sidebar Desktop (bisa diciutkan ke mode ikon langsung dari tombol di dalam sidebar) */}
         <aside
           ref={sidebarRef}
-          className={`admin-sidebar hidden lg:flex ${isHovering ? "is-hovering" : ""}`}
-          style={{ width: sidebarOpen ? 240 : 0, opacity: sidebarOpen ? 1 : 0 }}
+          className={`admin-sidebar hidden lg:flex ${collapsed ? "is-collapsed" : ""} ${isHovering ? "is-hovering" : ""}`}
           onPointerMove={handleSidebarMove}
           onPointerLeave={() => setIsHovering(false)}
         >
@@ -238,22 +287,16 @@ export function AdminShell({ children }: { children: ReactNode }) {
         <div className="flex-1 min-w-0 flex flex-col">
           <header className="admin-header px-5 sm:px-7 py-4 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
-              {!sidebarOpen && (
-                <button
-                  type="button"
-                  onClick={() => setSidebarOpen(true)}
-                  title="Tampilkan Sidebar"
-                  aria-label="Tampilkan Sidebar"
-                  className="hidden lg:inline-flex icon-circle !rounded-xl"
-                >
-                  <PanelLeftOpen className="h-4 w-4" />
-                </button>
-              )}
               <button
                 type="button"
                 onClick={() => setMobileOpen(true)}
                 aria-label="Buka Menu"
-                className="inline-flex lg:hidden icon-circle !rounded-xl"
+                className="flex lg:hidden h-9 w-9 items-center justify-center rounded-xl border cursor-pointer"
+                style={{
+                  backgroundColor: "var(--bg-card)",
+                  borderColor: "var(--border-subtle)",
+                  color: "var(--text-primary)",
+                }}
               >
                 <PanelLeftOpen className="h-4 w-4" />
               </button>
