@@ -17,12 +17,9 @@ import {
 } from "lucide-react";
 import {
   createContext,
-  useCallback,
   useContext,
   useEffect,
-  useRef,
   useState,
-  type CSSProperties,
   type ReactNode,
 } from "react";
 import {
@@ -72,16 +69,11 @@ export function GuruShell({ children }: { children: ReactNode }) {
   const router = useRouter();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [isHovering, setIsHovering] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [account, setAccount] = useState<GuruAccount>(GURU_DEMO_ACCOUNTS[0]);
   const [selectedSubject, setSelectedSubject] = useState<string>(
     GURU_DEMO_ACCOUNTS[0].subjects[0],
   );
-
-  const sidebarRef = useRef<HTMLElement>(null);
-  const navRef = useRef<HTMLElement>(null);
-  const sliderRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     try {
@@ -106,42 +98,21 @@ export function GuruShell({ children }: { children: ReactNode }) {
 
   const hasTwoSubjects = account.subjects.length > 1;
 
-  const syncSlider = useCallback(() => {
-    const nav = navRef.current;
-    const slider = sliderRef.current;
-    if (!nav || !slider) return;
-    const activeEl = nav.querySelector<HTMLElement>(".nav-link.active");
-    if (!activeEl) return;
-    slider.style.setProperty("--slider-y", `${activeEl.offsetTop}px`);
-    slider.style.height = `${activeEl.offsetHeight}px`;
-  }, []);
-
-  useEffect(() => {
-    syncSlider();
-    window.addEventListener("resize", syncSlider);
-    return () => window.removeEventListener("resize", syncSlider);
-  }, [pathname, collapsed, syncSlider]);
-
-  const handleSidebarMove = (e: React.PointerEvent<HTMLElement>) => {
-    const el = sidebarRef.current;
-    if (!el) return;
-    const rect = el.getBoundingClientRect();
-    el.style.setProperty("--spot-x", `${e.clientX - rect.left}px`);
-    el.style.setProperty("--spot-y", `${e.clientY - rect.top}px`);
-    if (!isHovering) setIsHovering(true);
-  };
-
   const renderSidebarInner = (isMobile: boolean) => {
     const isCollapsed = !isMobile && collapsed;
 
     return (
-      <div className="sidebar-inner">
+      <div
+        className={`relative z-10 flex h-full w-full flex-col py-5 ${
+          isCollapsed ? "px-3" : "pl-4 pr-0"
+        }`}
+      >
         {/* Header profil guru + satu tombol tutup/buka di dalam sidebar */}
         <div
           className={`pb-5 flex ${
             isCollapsed
               ? "flex-col items-center gap-3"
-              : "items-start justify-between gap-2 overflow-hidden"
+              : "items-start justify-between gap-2 overflow-hidden pr-4"
           }`}
         >
           <div
@@ -155,7 +126,7 @@ export function GuruShell({ children }: { children: ReactNode }) {
                   ? `${account.name} — ${account.roleLabel}`
                   : undefined
               }
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border-2 border-[#CFE8E9] bg-[#1E4358] text-xs font-extrabold text-white"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border-2 border-[#CFE8E9] bg-[#112840] text-xs font-extrabold text-[#E1F5F5]"
             >
               {account.initials}
             </div>
@@ -164,7 +135,7 @@ export function GuruShell({ children }: { children: ReactNode }) {
                 <p className="truncate whitespace-nowrap text-sm font-bold text-white leading-tight">
                   {account.name}
                 </p>
-                <span className="mt-1 inline-block whitespace-nowrap rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-semibold text-[#CFE8E9]">
+                <span className="mt-1 inline-block whitespace-nowrap rounded-full bg-[#112840]/25 px-2 py-0.5 text-[10px] font-semibold text-white">
                   {account.roleLabel}
                 </span>
               </div>
@@ -189,7 +160,7 @@ export function GuruShell({ children }: { children: ReactNode }) {
                   ? "Buka Sidebar"
                   : "Ciutkan Sidebar"
             }
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#CFE8E9] hover:bg-white/10 hover:text-white cursor-pointer transition-colors"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-white/90 hover:bg-white/15 hover:text-white cursor-pointer transition-colors"
           >
             {isCollapsed ? (
               <PanelLeftOpen className="h-4 w-4" />
@@ -199,30 +170,35 @@ export function GuruShell({ children }: { children: ReactNode }) {
           </button>
         </div>
 
-        {/* Daftar 6 menu Guru sesuai backlog F-033–F-051 */}
+        {/* Daftar 6 menu Guru (concave notch sesuai desain Kaisa) */}
         <nav
-          ref={isMobile ? undefined : navRef}
-          className="sidebar-nav flex-1 overflow-y-auto no-scrollbar"
+          className="flex-1 flex flex-col gap-1.5 overflow-y-auto overflow-x-hidden no-scrollbar py-5"
           aria-label="Menu Guru"
         >
-          {!isMobile && (
-            <div ref={sliderRef} className="nav-slider" aria-hidden="true" />
-          )}
           {GURU_MENUS.map((item) => {
             const isActive = activeMenu.key === item.key;
             return (
               <div key={item.key}>
                 {item.dividerBefore && (
-                  <div className="my-2.5 border-t border-[#81B4B5]/20" />
+                  <div
+                    className={`my-2 border-t border-white/20 ${
+                      isCollapsed ? "" : "mr-4"
+                    }`}
+                  />
                 )}
                 <Link
                   href={item.href}
                   onClick={() => isMobile && setMobileOpen(false)}
                   title={isCollapsed ? item.label : undefined}
                   aria-label={isCollapsed ? item.label : undefined}
-                  className={`nav-link ${isActive ? "active" : ""}`}
-                  style={{ "--item-accent": item.accent } as CSSProperties}
+                  className={`guru-nav-link ${isActive ? "active" : ""}`}
                 >
+                  {isActive && !isMobile && !isCollapsed && (
+                    <>
+                      <span className="guru-notch-top" aria-hidden="true" />
+                      <span className="guru-notch-bottom" aria-hidden="true" />
+                    </>
+                  )}
                   <MenuIcon menuKey={item.key} />
                   {!isCollapsed && (
                     <span className="truncate whitespace-nowrap">
@@ -236,7 +212,11 @@ export function GuruShell({ children }: { children: ReactNode }) {
         </nav>
 
         {/* Footer Keluar */}
-        <div className="pt-3 border-t border-[#81B4B5]/20">
+        <div
+          className={`pt-3 border-t border-white/20 ${
+            isCollapsed ? "" : "pr-4"
+          }`}
+        >
           <Link
             href="/login"
             title={isCollapsed ? "Keluar" : undefined}
@@ -248,9 +228,9 @@ export function GuruShell({ children }: { children: ReactNode }) {
                 // ignore
               }
             }}
-            className="nav-link"
+            className="guru-nav-link !mr-0"
           >
-            <LogOut className="nav-icon text-[#D68583]" />
+            <LogOut className="nav-icon text-white" />
             {!isCollapsed && <span className="whitespace-nowrap">Keluar</span>}
           </Link>
         </div>
@@ -262,18 +242,11 @@ export function GuruShell({ children }: { children: ReactNode }) {
     <GuruContext.Provider
       value={{ searchQuery, setSearchQuery, selectedSubject, account }}
     >
-      <div
-        className="admin-shell"
-        style={{ "--active-accent": activeMenu.accent } as CSSProperties}
-      >
-        {/* Sidebar Desktop */}
+      <div className="admin-shell">
+        {/* Sidebar Desktop Guru (desain Kaisa: gradasi teal + concave notch) */}
         <aside
-          ref={sidebarRef}
-          className={`admin-sidebar hidden lg:flex ${collapsed ? "is-collapsed" : ""} ${isHovering ? "is-hovering" : ""}`}
-          onPointerMove={handleSidebarMove}
-          onPointerLeave={() => setIsHovering(false)}
+          className={`guru-sidebar hidden lg:flex ${collapsed ? "is-collapsed" : ""}`}
         >
-          <div className="sidebar-spotlight" aria-hidden="true" />
           {renderSidebarInner(false)}
         </aside>
 
@@ -284,7 +257,7 @@ export function GuruShell({ children }: { children: ReactNode }) {
               className="fixed inset-0 bg-[#071522]/65"
               onClick={() => setMobileOpen(false)}
             />
-            <aside className="relative z-10 w-[240px] h-full admin-sidebar">
+            <aside className="relative z-10 w-[240px] h-full guru-sidebar">
               {renderSidebarInner(true)}
             </aside>
           </div>

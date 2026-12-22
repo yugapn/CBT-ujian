@@ -201,6 +201,107 @@ body {
   padding-right: 0;
 }
 
+/* Sidebar Guru (sesuai desain Kaisa: gradasi teal + concave notch aktif) */
+.guru-sidebar {
+  width: 240px;
+  flex-shrink: 0;
+  color: #ffffff;
+  display: flex;
+  flex-direction: column;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow: hidden;
+  z-index: 30;
+  background-image: linear-gradient(180deg, #98c7c8 0%, #81b4b5 55%, #6a9fa2 100%);
+  border-right: none;
+  transition: width 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html[data-theme="dark"] .guru-sidebar {
+  background-image: linear-gradient(180deg, #1e4358 0%, #142f48 52%, #0e293d 100%);
+  border-right: 1px solid rgba(129, 180, 181, 0.2);
+}
+
+.guru-sidebar.is-collapsed {
+  width: 72px;
+}
+
+.guru-nav-link {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 11px 18px 11px 16px;
+  margin-right: 14px;
+  border-radius: 14px;
+  color: rgba(255, 255, 255, 0.9);
+  font-size: 13.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  text-decoration: none;
+  transition: background-color 0.16s ease, color 0.16s ease;
+}
+
+.guru-nav-link:not(.active):hover {
+  background-color: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+}
+
+.guru-nav-link.active {
+  margin-right: 0;
+  border-radius: 22px 0 0 22px;
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-weight: 800;
+}
+
+.guru-nav-link .nav-icon {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+
+.guru-nav-link.active .nav-icon {
+  color: #1e4358;
+}
+
+html[data-theme="dark"] .guru-nav-link.active .nav-icon {
+  color: #d05151;
+}
+
+.guru-notch-top,
+.guru-notch-bottom {
+  position: absolute;
+  right: 0;
+  width: 20px;
+  height: 20px;
+  pointer-events: none;
+}
+
+.guru-notch-top {
+  top: -20px;
+  background: radial-gradient(circle at 0 0, transparent 19.5px, var(--bg-canvas) 20px);
+}
+
+.guru-notch-bottom {
+  bottom: -20px;
+  background: radial-gradient(circle at 0 100%, transparent 19.5px, var(--bg-canvas) 20px);
+}
+
+.guru-sidebar.is-collapsed .guru-nav-link {
+  justify-content: center;
+  margin-right: 0;
+  padding: 10px 0;
+  border-radius: 12px;
+}
+
+.guru-sidebar.is-collapsed .guru-nav-link.active {
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+}
+
 .nav-link:not(.active):hover {
   background-color: rgba(255, 255, 255, 0.08);
   color: #ffffff;
