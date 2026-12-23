@@ -1,5 +1,5 @@
-import SaksiUjianApp from '../components/SaksiUjianApp';
+import { LoginView } from "@/components/LoginView";
 
-export default function Home() {
-  return <SaksiUjianApp />;
+export default function HomePage() {
+  return <LoginView />;
 }
