@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:cbt_app/main.dart';
+
+import 'package:cbt_pkl/main.dart';
 
 void main() {
   testWidgets('Login screen renders SaksiUjian UI', (WidgetTester tester) async {

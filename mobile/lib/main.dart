@@ -1,68 +1,72 @@
 import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
-import 'core/supabase_config.dart';
-import 'features/mascot/mascot_settings.dart';
-import 'screens/login_screen.dart';
-import 'theme/app_colors.dart';
-import 'theme/app_theme.dart';
+import 'core/theme.dart';
+import 'core/theme_controller.dart';
+import 'features/auth_login/auth_session_service.dart';
+import 'features/auth_login/login_page.dart';
+import 'features/auth_login/role_dashboard_page.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  MascotSettings.instance.load();
 
-  if (SupabaseConfig.isConfigured) {
-    await Supabase.initialize(
-      url: SupabaseConfig.url,
-      publishableKey: SupabaseConfig.publishableKey,
-    );
-  }
+  final themeController = ThemeController();
+  final sessionService = SessionService();
 
-  runApp(const SaksiUjianApp());
+  await Future.wait([
+    themeController.load(),
+    sessionService.init(),
+  ]);
+
+  runApp(
+    SaksiUjianApp(
+      themeController: themeController,
+      sessionService: sessionService,
+    ),
+  );
 }
 
 class SaksiUjianApp extends StatelessWidget {
-  const SaksiUjianApp({super.key});
+  final ThemeController themeController;
+  final SessionService sessionService;
+
+  const SaksiUjianApp({
+    super.key,
+    required this.themeController,
+    required this.sessionService,
+  });
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'SaksiUjian',
-      debugShowCheckedModeBanner: false,
-      theme: AppTheme.lightTheme,
-      // Saat dibuka di layar lebar (mis. Chrome desktop), tampilan otomatis
-      // dibingkai seukuran layar HP agar proporsi mobile tetap terjaga.
-      // Di HP / emulator asli (<= 500px), tampil 100% layar penuh tanpa bingkai.
-      builder: (context, child) {
-        if (child == null) return const SizedBox.shrink();
-        return LayoutBuilder(
-          builder: (context, constraints) {
-            if (constraints.maxWidth <= 500) {
-              return child;
-            }
-            return ColoredBox(
-              color: AppColors.softAqua,
-              child: Center(
-                child: Container(
-                  width: 412,
-                  height: constraints.maxHeight,
-                  decoration: BoxDecoration(
-                    color: AppColors.offWhite,
-                    boxShadow: [
-                      BoxShadow(
-                        color: AppColors.darkNavy.withValues(alpha: 0.14),
-                        blurRadius: 32,
-                        offset: const Offset(0, 8),
-                      ),
-                    ],
+    return ListenableBuilder(
+      listenable: Listenable.merge([themeController, sessionService]),
+      builder: (context, _) {
+        final isLoggedIn = sessionService.currentUser != null;
+
+        return MaterialApp(
+          title: 'SaksiUjian — Sistem CBT Sekolah',
+          debugShowCheckedModeBanner: false,
+          theme: AppTheme.buildTheme(Brightness.light),
+          darkTheme: AppTheme.buildTheme(Brightness.dark),
+          themeMode: themeController.mode,
+          themeAnimationDuration: const Duration(milliseconds: 520),
+          themeAnimationCurve: Curves.easeInOutCubic,
+          home: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 360),
+            switchInCurve: Curves.easeOutCubic,
+            switchOutCurve: Curves.easeInCubic,
+            child: isLoggedIn
+                ? RoleDashboardPage(
+                    key: const ValueKey('dashboard'),
+                    themeController: themeController,
+                    sessionService: sessionService,
+                  )
+                : LoginPage(
+                    key: const ValueKey('login'),
+                    themeController: themeController,
+                    sessionService: sessionService,
                   ),
-                  child: ClipRect(child: child),
-                ),
-              ),
-            );
-          },
+          ),
         );
       },
-      home: const LoginScreen(),
     );
   }
 }
