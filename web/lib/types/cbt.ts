@@ -206,4 +206,7 @@ export interface AdminAccountProfile {
   full_name: string;
   email: string;
   role: "admin" | "guru" | "siswa";
+  is_active?: boolean;
+  created_at?: string;
+  updated_at?: string;
 }

@@ -379,94 +379,90 @@ export function ExamWizard({ bundle, workspace, onUpdateBundle, onClose }: ExamW
   return (
     <div className="flex flex-col gap-5">
       {/* Top Bar: Back + Draft Badge + Connected Stepper */}
-      <div className="surface-card p-5">
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b pb-4" style={{ borderColor: "var(--divider)" }}>
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={onClose}
-              className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition hover:opacity-80 cursor-pointer"
-              style={{
-                backgroundColor: "var(--bg-panel)",
-                borderColor: "var(--border-subtle)",
-                color: "var(--text-primary)",
-              }}
-            >
-              <ArrowLeft className="h-3.5 w-3.5" />
-              Daftar Ujian
-            </button>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-sm font-extrabold" style={{ color: "var(--text-primary)" }}>
-                {bundle.exam.name || "Ujian Baru"}
-              </span>
-              <span
-                className="rounded-full px-2.5 py-0.5 text-[11px] font-bold"
-                style={{ backgroundColor: "#FBF1E3", color: "#8C5A1B" }}
-              >
-                {bundle.exam.status}
-              </span>
-              <span
-                className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
-                style={{ backgroundColor: "#E4F6F3", color: "#1A6B5F" }}
-              >
-                <Check className="h-3 w-3" />
-                Tersimpan otomatis
-              </span>
-            </div>
-          </div>
-        </div>
-
-        {/* Clickable Connected Stepper */}
-        <div className="mt-4 grid gap-3 sm:grid-cols-3">
-          {stepsMeta.map((item) => {
-            const isActive = step === item.num;
-            const isCompleted = step > item.num;
-            return (
+      <div className="surface-card overflow-hidden">
+        <div className="h-1.5 w-full" style={{ backgroundColor: "#DDA458" }} />
+        <div className="p-5">
+          <div className="flex flex-wrap items-center justify-between gap-4 border-b pb-4" style={{ borderColor: "var(--divider)" }}>
+            <div className="flex items-center gap-3">
               <button
-                key={item.num}
                 type="button"
-                onClick={() => setStep(item.num)}
-                className="flex items-center gap-3 rounded-xl border p-3 text-left transition cursor-pointer"
+                onClick={onClose}
+                className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition hover:opacity-80 cursor-pointer"
                 style={{
-                  backgroundColor: isActive
-                    ? "#E1F5F5"
-                    : isCompleted
-                      ? "#E4F6F3"
-                      : "var(--bg-panel)",
-                  borderColor: isActive
-                    ? "#112840"
-                    : isCompleted
-                      ? "#5EC2B4"
-                      : "var(--border-subtle)",
+                  backgroundColor: "var(--bg-panel)",
+                  borderColor: "var(--border-subtle)",
+                  color: "var(--text-primary)",
                 }}
               >
-                <div
-                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-xs font-extrabold"
+                <ArrowLeft className="h-3.5 w-3.5" />
+                Daftar Ujian
+              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-sm font-extrabold" style={{ color: "var(--text-primary)" }}>
+                  {bundle.exam.name || "Ujian Baru"}
+                </span>
+                <span className="tint-amber rounded-full px-2.5 py-0.5 text-[11px] font-bold">
+                  {bundle.exam.status}
+                </span>
+                <span className="tint-emerald inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold">
+                  <Check className="h-3 w-3" />
+                  Tersimpan otomatis
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Clickable Connected Stepper */}
+          <div className="mt-4 grid gap-3 sm:grid-cols-3">
+            {stepsMeta.map((item) => {
+              const isActive = step === item.num;
+              const isCompleted = step > item.num;
+              return (
+                <button
+                  key={item.num}
+                  type="button"
+                  onClick={() => setStep(item.num)}
+                  className={`flex items-center gap-3 rounded-xl border p-3 text-left transition cursor-pointer ${
+                    isActive ? "tint-teal" : isCompleted ? "tint-emerald" : ""
+                  }`}
                   style={{
-                    backgroundColor: isActive
-                      ? "#112840"
+                    backgroundColor: isActive || isCompleted ? undefined : "var(--bg-panel)",
+                    borderColor: isActive
+                      ? "#81B4B5"
                       : isCompleted
-                        ? "#1A6B5F"
-                        : "var(--bg-soft)",
-                    color: isActive || isCompleted ? "#FFFFFF" : "var(--text-secondary)",
+                        ? "#5EC2B4"
+                        : "var(--border-subtle)",
                   }}
                 >
-                  {isCompleted ? <Check className="h-4 w-4" /> : item.num}
-                </div>
-                <div className="min-w-0">
                   <div
-                    className="truncate text-xs font-extrabold"
-                    style={{ color: isActive ? "#112840" : "var(--text-primary)" }}
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-xs font-extrabold"
+                    style={{
+                      backgroundColor: isActive
+                        ? "var(--btn-primary-bg)"
+                        : isCompleted
+                          ? "#1A6B5F"
+                          : "var(--bg-soft)",
+                      color: isActive
+                        ? "var(--btn-primary-text)"
+                        : isCompleted
+                          ? "#FFFFFF"
+                          : "var(--text-secondary)",
+                    }}
                   >
-                    {item.title}
+                    {isCompleted ? <Check className="h-4 w-4" /> : item.num}
                   </div>
-                  <div className="truncate text-[11px]" style={{ color: "var(--text-muted)" }}>
-                    {item.sub}
+                  <div className="min-w-0">
+                    <div className="truncate text-xs font-extrabold">
+                      {item.title}
+                    </div>
+                    <div className="truncate text-[11px] opacity-75">
+                      {item.sub}
+                    </div>
                   </div>
-                </div>
-              </button>
-            );
-          })}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
 
@@ -476,10 +472,7 @@ export function ExamWizard({ bundle, workspace, onUpdateBundle, onClose }: ExamW
           {/* Informasi Ujian */}
           <div className="surface-card p-5">
             <div className="mb-4 flex items-center gap-3">
-              <div
-                className="flex h-9 w-9 items-center justify-center rounded-xl"
-                style={{ backgroundColor: "#E1F5F5", color: "#1E4358" }}
-              >
+              <div className="tint-teal flex h-9 w-9 items-center justify-center rounded-xl">
                 <Calendar className="h-4 w-4" />
               </div>
               <div>
@@ -537,10 +530,7 @@ export function ExamWizard({ bundle, workspace, onUpdateBundle, onClose }: ExamW
           <div className="surface-card p-5">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-3">
-                <div
-                  className="flex h-9 w-9 items-center justify-center rounded-xl"
-                  style={{ backgroundColor: "#FBF1E3", color: "#8C5A1B" }}
-                >
+                <div className="tint-amber flex h-9 w-9 items-center justify-center rounded-xl">
                   <Layers className="h-4 w-4" />
                 </div>
                 <div>
@@ -555,8 +545,8 @@ export function ExamWizard({ bundle, workspace, onUpdateBundle, onClose }: ExamW
               <button
                 type="button"
                 onClick={addSession}
-                className="inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold text-white transition hover:opacity-90 cursor-pointer"
-                style={{ backgroundColor: "#112840" }}
+                className="inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition hover:opacity-90 cursor-pointer"
+                style={{ backgroundColor: "var(--btn-primary-bg)", color: "var(--btn-primary-text)" }}
               >
                 <Plus className="h-3.5 w-3.5" />
                 Tambah Sesi
@@ -628,8 +618,7 @@ export function ExamWizard({ bundle, workspace, onUpdateBundle, onClose }: ExamW
                           type="button"
                           onClick={() => deleteSession(ses.id)}
                           aria-label="Hapus sesi"
-                          className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-xl transition hover:opacity-80 cursor-pointer"
-                          style={{ backgroundColor: "#FAE8E8", color: "#D05151" }}
+                          className="tint-coral inline-flex h-[34px] w-[34px] items-center justify-center rounded-xl transition hover:opacity-80 cursor-pointer"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
@@ -649,9 +638,9 @@ export function ExamWizard({ bundle, workspace, onUpdateBundle, onClose }: ExamW
                             onClick={() => toggleSessionClass(ses.id, cls.id)}
                             className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-semibold transition cursor-pointer"
                             style={{
-                              backgroundColor: checked ? "#112840" : "var(--bg-panel)",
-                              color: checked ? "#FFFFFF" : "var(--text-secondary)",
-                              borderColor: checked ? "#112840" : "var(--border-subtle)",
+                              backgroundColor: checked ? "var(--btn-primary-bg)" : "var(--bg-panel)",
+                              color: checked ? "var(--btn-primary-text)" : "var(--text-secondary)",
+                              borderColor: checked ? "var(--btn-primary-bg)" : "var(--border-subtle)",
                             }}
                           >
                             {checked && <Check className="h-3 w-3" />}
@@ -668,7 +657,7 @@ export function ExamWizard({ bundle, workspace, onUpdateBundle, onClose }: ExamW
                             })
                           }
                           className="ml-auto text-[11px] font-bold underline-offset-2 hover:underline cursor-pointer"
-                          style={{ color: "#1E4358" }}
+                          style={{ color: "#81B4B5" }}
                         >
                           {allSelected ? "Kosongkan" : "Pilih semua"}
                         </button>
@@ -684,10 +673,7 @@ export function ExamWizard({ bundle, workspace, onUpdateBundle, onClose }: ExamW
           <div className="surface-card p-5">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-3">
-                <div
-                  className="flex h-9 w-9 items-center justify-center rounded-xl"
-                  style={{ backgroundColor: "#E4F6F3", color: "#1A6B5F" }}
-                >
+                <div className="tint-emerald flex h-9 w-9 items-center justify-center rounded-xl">
                   <Clock className="h-4 w-4" />
                 </div>
                 <div>
@@ -722,9 +708,9 @@ export function ExamWizard({ bundle, workspace, onUpdateBundle, onClose }: ExamW
                     onClick={() => setActiveDate(d)}
                     className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition cursor-pointer"
                     style={{
-                      backgroundColor: isActive ? "#112840" : "var(--bg-soft)",
-                      color: isActive ? "#FFFFFF" : "var(--text-secondary)",
-                      borderColor: isActive ? "#112840" : "var(--border-subtle)",
+                      backgroundColor: isActive ? "var(--btn-primary-bg)" : "var(--bg-soft)",
+                      color: isActive ? "var(--btn-primary-text)" : "var(--text-secondary)",
+                      borderColor: isActive ? "var(--btn-primary-bg)" : "var(--border-subtle)",
                     }}
                   >
                     <Calendar className="h-3.5 w-3.5" />
@@ -750,8 +736,8 @@ export function ExamWizard({ bundle, workspace, onUpdateBundle, onClose }: ExamW
                         class_ids: workspace.classes.map((c) => c.id),
                       })
                     }
-                    className="rounded-xl px-3.5 py-2 text-xs font-bold text-white cursor-pointer"
-                    style={{ backgroundColor: "#112840" }}
+                    className="rounded-xl px-3.5 py-2 text-xs font-bold cursor-pointer"
+                    style={{ backgroundColor: "var(--btn-primary-bg)", color: "var(--btn-primary-text)" }}
                   >
                     + Pilih Semua Kelas ({workspace.classes.length})
                   </button>
@@ -761,20 +747,19 @@ export function ExamWizard({ bundle, workspace, onUpdateBundle, onClose }: ExamW
               <div className="overflow-x-auto rounded-xl border" style={{ borderColor: "var(--border-subtle)" }}>
                 <table className="w-full border-collapse text-xs">
                   <thead>
-                    <tr style={{ backgroundColor: "var(--bg-soft)", color: "var(--text-secondary)" }}>
-                      <th className="border-b border-r px-3 py-2.5 text-left text-[11px] font-bold uppercase tracking-wider" style={{ borderColor: "var(--border-subtle)" }}>
+                    <tr className="thead-nilai">
+                      <th className="border-r border-white/15 px-3 py-3 text-left text-[11px] font-bold uppercase tracking-wider">
                         Jam &amp; Pukul
                       </th>
                       {participatingClasses.map((cls) => (
                         <th
                           key={cls.id}
-                          className="min-w-[185px] border-b border-r px-3 py-2.5 text-left text-[11px] font-bold uppercase tracking-wider"
-                          style={{ borderColor: "var(--border-subtle)" }}
+                          className="min-w-[185px] border-r border-white/15 px-3 py-3 text-left text-[11px] font-bold uppercase tracking-wider"
                         >
                           {cls.name}
                         </th>
                       ))}
-                      <th className="border-b px-3 py-2.5 text-center text-[11px] font-bold uppercase tracking-wider" style={{ borderColor: "var(--border-subtle)" }}>
+                      <th className="px-3 py-3 text-center text-[11px] font-bold uppercase tracking-wider">
                         Aksi
                       </th>
                     </tr>
@@ -868,11 +853,7 @@ export function ExamWizard({ bundle, workspace, onUpdateBundle, onClose }: ExamW
                                       ))}
                                     </select>
                                     <span
-                                      className="inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold"
-                                      style={{
-                                        backgroundColor: pkgStatus === "Siap" ? "#E4F6F3" : "#FAE8E8",
-                                        color: pkgStatus === "Siap" ? "#1A6B5F" : "#9E2A2B",
-                                      }}
+                                      className={`${pkgStatus === "Siap" ? "tint-emerald" : "tint-coral"} inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold`}
                                     >
                                       Soal: {pkgStatus}
                                     </span>
@@ -886,8 +867,7 @@ export function ExamWizard({ bundle, workspace, onUpdateBundle, onClose }: ExamW
                               type="button"
                               onClick={() => removeTimeSlot(slot.id)}
                               aria-label="Hapus baris jam"
-                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg transition hover:opacity-80 cursor-pointer"
-                              style={{ backgroundColor: "#FAE8E8", color: "#D05151" }}
+                              className="tint-coral inline-flex h-8 w-8 items-center justify-center rounded-lg transition hover:opacity-80 cursor-pointer"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
                             </button>
@@ -921,10 +901,7 @@ export function ExamWizard({ bundle, workspace, onUpdateBundle, onClose }: ExamW
           <div className="surface-card p-5">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-3">
-                <div
-                  className="flex h-9 w-9 items-center justify-center rounded-xl"
-                  style={{ backgroundColor: "#E1F5F5", color: "#1E4358" }}
-                >
+                <div className="tint-teal flex h-9 w-9 items-center justify-center rounded-xl">
                   <Building2 className="h-4 w-4" />
                 </div>
                 <div>
@@ -958,9 +935,9 @@ export function ExamWizard({ bundle, workspace, onUpdateBundle, onClose }: ExamW
                     onClick={() => setActiveSessionId(s.id)}
                     className="rounded-xl border px-3.5 py-1.5 text-xs font-bold transition cursor-pointer"
                     style={{
-                      backgroundColor: isActive ? "#112840" : "var(--bg-soft)",
-                      color: isActive ? "#FFFFFF" : "var(--text-secondary)",
-                      borderColor: isActive ? "#112840" : "var(--border-subtle)",
+                      backgroundColor: isActive ? "var(--btn-primary-bg)" : "var(--bg-soft)",
+                      color: isActive ? "var(--btn-primary-text)" : "var(--text-secondary)",
+                      borderColor: isActive ? "var(--btn-primary-bg)" : "var(--border-subtle)",
                     }}
                   >
                     {s.name} ({s.session_date})
@@ -985,9 +962,9 @@ export function ExamWizard({ bundle, workspace, onUpdateBundle, onClose }: ExamW
                           onClick={() => toggleRoomForSession(rm.id)}
                           className="inline-flex items-center gap-1 rounded-lg border px-3 py-1.5 text-xs font-semibold transition cursor-pointer"
                           style={{
-                            backgroundColor: active ? "#1E4358" : "var(--bg-panel)",
-                            color: active ? "#FFFFFF" : "var(--text-secondary)",
-                            borderColor: active ? "#1E4358" : "var(--border-subtle)",
+                            backgroundColor: active ? "var(--btn-primary-bg)" : "var(--bg-panel)",
+                            color: active ? "var(--btn-primary-text)" : "var(--text-secondary)",
+                            borderColor: active ? "var(--btn-primary-bg)" : "var(--border-subtle)",
                           }}
                         >
                           {active && <Check className="h-3 w-3" />}
@@ -1011,15 +988,11 @@ export function ExamWizard({ bundle, workspace, onUpdateBundle, onClose }: ExamW
                           type="button"
                           onClick={() => toggleExcludedProctor(t.id)}
                           className={`rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
-                            excluded ? "line-through" : ""
+                            excluded ? "tint-coral line-through" : ""
                           }`}
                           style={
                             excluded
-                              ? {
-                                  backgroundColor: "#FAE8E8",
-                                  borderColor: "#D05151",
-                                  color: "#9E2A2B",
-                                }
+                              ? { borderColor: "rgba(208, 81, 81, 0.55)" }
                               : {
                                   backgroundColor: "var(--bg-panel)",
                                   borderColor: "var(--border-subtle)",
@@ -1039,8 +1012,8 @@ export function ExamWizard({ bundle, workspace, onUpdateBundle, onClose }: ExamW
 
           {issues.length > 0 && (
             <div
-              className="rounded-2xl border p-4"
-              style={{ backgroundColor: "#FAE8E8", borderColor: "#D05151", color: "#9E2A2B" }}
+              className="tint-coral rounded-2xl border p-4"
+              style={{ borderColor: "rgba(208, 81, 81, 0.55)" }}
             >
               <div className="mb-1.5 flex items-center gap-2 text-xs font-extrabold">
                 <AlertTriangle className="h-4 w-4 shrink-0" />
@@ -1167,44 +1140,40 @@ export function ExamWizard({ bundle, workspace, onUpdateBundle, onClose }: ExamW
                 label: "Total Siswa",
                 value: totalUniqueStudents,
                 icon: <Users className="h-5 w-5" />,
-                bg: "#E1F5F5",
-                fg: "#1E4358",
+                bgClass: "kpi-navy",
               },
               {
                 label: "Total Sesi",
                 value: bundle.sessions.length,
                 icon: <Calendar className="h-5 w-5" />,
-                bg: "#FBF1E3",
-                fg: "#8C5A1B",
+                bgClass: "kpi-amber",
               },
               {
                 label: "Slot Ruangan",
                 value: bundle.roomAssignments.length,
                 icon: <CheckCircle2 className="h-5 w-5" />,
-                bg: "#E4F6F3",
-                fg: "#1A6B5F",
+                bgClass: "kpi-teal",
               },
               {
                 label: "Paket Soal Belum Siap",
                 value: unreadyCount,
                 icon: <AlertTriangle className="h-5 w-5" />,
-                bg: unreadyCount > 0 ? "#FAE8E8" : "#E4F6F3",
-                fg: unreadyCount > 0 ? "#D05151" : "#1A6B5F",
+                bgClass: unreadyCount > 0 ? "kpi-coral" : "kpi-emerald",
               },
             ].map((stat) => (
-              <div key={stat.label} className="surface-card flex items-start justify-between gap-3 p-5">
+              <div
+                key={stat.label}
+                className={`kpi-card ${stat.bgClass} flex items-center justify-between gap-3 p-5`}
+              >
                 <div>
-                  <div className="text-xs font-medium" style={{ color: "var(--text-muted)" }}>
+                  <div className="text-xs font-semibold text-white/80">
                     {stat.label}
                   </div>
-                  <div className="mt-1.5 text-2xl font-extrabold tabular-nums" style={{ color: "var(--text-primary)" }}>
+                  <div className="mt-1 text-3xl font-extrabold tabular-nums text-white">
                     {stat.value}
                   </div>
                 </div>
-                <div
-                  className="flex h-10 w-10 items-center justify-center rounded-xl"
-                  style={{ backgroundColor: stat.bg, color: stat.fg }}
-                >
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-white/20 text-white">
                   {stat.icon}
                 </div>
               </div>
@@ -1214,8 +1183,8 @@ export function ExamWizard({ bundle, workspace, onUpdateBundle, onClose }: ExamW
           <div className="surface-card space-y-4 p-6">
             {unreadyCount > 0 && (
               <div
-                className="flex items-start gap-2.5 rounded-xl border p-3.5 text-xs"
-                style={{ backgroundColor: "#FBF1E3", borderColor: "#DDA458", color: "#8C5A1B" }}
+                className="tint-amber flex items-start gap-2.5 rounded-xl border p-3.5 text-xs"
+                style={{ borderColor: "rgba(221, 164, 88, 0.55)" }}
               >
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
                 <span>
@@ -1227,8 +1196,8 @@ export function ExamWizard({ bundle, workspace, onUpdateBundle, onClose }: ExamW
 
             {issues.length > 0 && (
               <div
-                className="flex items-start gap-2.5 rounded-xl border p-3.5 text-xs"
-                style={{ backgroundColor: "#FAE8E8", borderColor: "#D05151", color: "#9E2A2B" }}
+                className="tint-coral flex items-start gap-2.5 rounded-xl border p-3.5 text-xs"
+                style={{ borderColor: "rgba(208, 81, 81, 0.55)" }}
               >
                 <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
                 <span>
@@ -1239,8 +1208,8 @@ export function ExamWizard({ bundle, workspace, onUpdateBundle, onClose }: ExamW
 
             {lockError && (
               <div
-                className="rounded-xl border p-3 text-xs font-bold"
-                style={{ backgroundColor: "#FAE8E8", borderColor: "#D05151", color: "#9E2A2B" }}
+                className="tint-coral rounded-xl border p-3 text-xs font-bold"
+                style={{ borderColor: "rgba(208, 81, 81, 0.55)" }}
               >
                 {lockError}
               </div>
@@ -1281,8 +1250,8 @@ export function ExamWizard({ bundle, workspace, onUpdateBundle, onClose }: ExamW
             <button
               type="button"
               onClick={handleLockAndPublish}
-              className="inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-xs font-bold text-white transition hover:opacity-90 cursor-pointer"
-              style={{ backgroundColor: "#112840" }}
+              className="inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-xs font-bold transition hover:opacity-90 cursor-pointer"
+              style={{ backgroundColor: "var(--btn-primary-bg)", color: "var(--btn-primary-text)" }}
             >
               <Lock className="h-4 w-4" />
               Kunci Pembagian &amp; Terbitkan Kartu QR

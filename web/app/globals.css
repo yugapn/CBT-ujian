@@ -103,7 +103,8 @@ body {
   overflow: hidden;
   z-index: 30;
   border-right: 1px solid rgba(129, 180, 181, 0.14);
-  transition: width 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: width;
+  transition: width 0.3s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .admin-sidebar.is-collapsed {
@@ -185,20 +186,39 @@ body {
   gap: 11px;
   width: 100%;
   min-height: 40px;
-  padding: 10px 13px;
+  padding: 10px 15px;
   border-radius: 11px;
   color: var(--text-sidebar);
   font-size: 13.5px;
   font-weight: 500;
   white-space: nowrap;
+  overflow: hidden;
   text-decoration: none;
-  transition: background-color 0.16s ease, color 0.16s ease;
+  transition: background-color 0.16s ease, color 0.16s ease, gap 0.28s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .admin-sidebar.is-collapsed .nav-link {
-  justify-content: center;
-  padding-left: 0;
-  padding-right: 0;
+  gap: 0;
+}
+
+.sidebar-label {
+  display: inline-block;
+  max-width: 160px;
+  opacity: 1;
+  overflow: hidden;
+  white-space: nowrap;
+  transform: translateX(0);
+  transition:
+    max-width 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.18s ease,
+    transform 0.22s ease;
+}
+
+.is-collapsed .sidebar-label {
+  max-width: 0;
+  opacity: 0;
+  transform: translateX(-6px);
+  pointer-events: none;
 }
 
 /* Sidebar Guru (sesuai desain Kaisa: gradasi teal + concave notch aktif) */
@@ -215,7 +235,8 @@ body {
   z-index: 30;
   background-image: linear-gradient(180deg, #98c7c8 0%, #81b4b5 55%, #6a9fa2 100%);
   border-right: none;
-  transition: width 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: width;
+  transition: width 0.3s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 html[data-theme="dark"] .guru-sidebar {
@@ -233,15 +254,21 @@ html[data-theme="dark"] .guru-sidebar {
   align-items: center;
   gap: 12px;
   min-height: 44px;
-  padding: 11px 18px 11px 16px;
+  padding: 11px 15px;
   margin-right: 14px;
   border-radius: 14px;
   color: rgba(255, 255, 255, 0.9);
   font-size: 13.5px;
   font-weight: 600;
   white-space: nowrap;
+  overflow: hidden;
   text-decoration: none;
-  transition: background-color 0.16s ease, color 0.16s ease;
+  transition:
+    background-color 0.16s ease,
+    color 0.16s ease,
+    margin-right 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    gap 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    border-radius 0.28s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .guru-nav-link:not(.active):hover {
@@ -291,15 +318,24 @@ html[data-theme="dark"] .guru-nav-link.active .nav-icon {
 }
 
 .guru-sidebar.is-collapsed .guru-nav-link {
-  justify-content: center;
+  gap: 0;
   margin-right: 0;
-  padding: 10px 0;
+  padding: 11px 15px;
   border-radius: 12px;
 }
 
 .guru-sidebar.is-collapsed .guru-nav-link.active {
   background-color: var(--bg-canvas);
   color: var(--text-primary);
+}
+
+.nav-link:focus {
+  outline: none;
+}
+
+.nav-link:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--item-accent, #81b4b5) 75%, white);
+  outline-offset: -2px;
 }
 
 .nav-link:not(.active):hover {
@@ -327,7 +363,9 @@ html[data-theme="dark"] .guru-nav-link.active .nav-icon {
 .admin-header {
   background-color: var(--bg-panel);
   border-bottom: 1px solid var(--border-subtle);
-  position: relative;
+  position: sticky;
+  top: 0;
+  z-index: 20;
 }
 
 .admin-header::after {
@@ -347,6 +385,98 @@ html[data-theme="dark"] .guru-nav-link.active .nav-icon {
   border: 1px solid var(--border-subtle);
   border-radius: 18px;
   box-shadow: var(--shadow-card);
+}
+
+/* Theme-aware tinted badges (light & dark mode via html[data-theme]) */
+.tint-teal {
+  background-color: #e1f5f5;
+  color: #1e4358;
+}
+.tint-amber {
+  background-color: #fbf1e3;
+  color: #8c5a1b;
+}
+.tint-emerald {
+  background-color: #e4f6f3;
+  color: #1a6b5f;
+}
+.tint-coral {
+  background-color: #fae8e8;
+  color: #b83737;
+}
+
+html[data-theme="dark"] .tint-teal {
+  background-color: rgba(129, 180, 181, 0.18);
+  color: #cfe8e9;
+}
+html[data-theme="dark"] .tint-amber {
+  background-color: rgba(221, 164, 88, 0.18);
+  color: #f3d09c;
+}
+html[data-theme="dark"] .tint-emerald {
+  background-color: rgba(94, 194, 180, 0.18);
+  color: #9de2d6;
+}
+html[data-theme="dark"] .tint-coral {
+  background-color: rgba(208, 81, 81, 0.2);
+  color: #f4a4a4;
+}
+
+/* Vibrant jewel-tone KPI cards (SaksiUjian palette, crisp in light & dark mode) */
+.kpi-card {
+  position: relative;
+  overflow: hidden;
+  border-radius: 18px;
+  color: #ffffff;
+  box-shadow: 0 8px 22px rgba(17, 40, 64, 0.14);
+}
+.kpi-navy {
+  background-image: linear-gradient(135deg, #112840 0%, #1e4358 100%);
+}
+.kpi-emerald {
+  background-image: linear-gradient(135deg, #1a6b5f 0%, #46a89a 100%);
+}
+.kpi-teal {
+  background-image: linear-gradient(135deg, #1e4358 0%, #639a9b 100%);
+}
+.kpi-amber {
+  background-image: linear-gradient(135deg, #a66a1e 0%, #dda458 100%);
+}
+.kpi-coral {
+  background-image: linear-gradient(135deg, #9e2a2b 0%, #d05151 100%);
+}
+.kpi-slate {
+  background-image: linear-gradient(135deg, #1f4860 0%, #4b7788 100%);
+}
+
+/* Theme-aware colored table headers for Laporan & Hasil */
+.thead-nilai {
+  background-color: #112840;
+  color: #ffffff;
+}
+.thead-kehadiran {
+  background-color: #1e4358;
+  color: #ffffff;
+}
+.thead-pelanggaran {
+  background-color: #9e2a2b;
+  color: #ffffff;
+}
+
+html[data-theme="dark"] .thead-nilai {
+  background-color: #1f4b6e;
+  color: #f5f9f8;
+  border-bottom: 2px solid #81b4b5;
+}
+html[data-theme="dark"] .thead-kehadiran {
+  background-color: #1d575b;
+  color: #f5f9f8;
+  border-bottom: 2px solid #5ec2b4;
+}
+html[data-theme="dark"] .thead-pelanggaran {
+  background-color: #6b2429;
+  color: #f5f9f8;
+  border-bottom: 2px solid #d05151;
 }
 
 .summary-banner {

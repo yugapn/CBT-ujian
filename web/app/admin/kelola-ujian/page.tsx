@@ -6,10 +6,13 @@ import { useEffect, useMemo, useState } from "react";
 import {
   Building2,
   Calendar,
+  CheckCircle2,
+  ClipboardList,
   Copy,
   Download,
   Edit3,
   Eye,
+  FileEdit,
   MonitorCheck,
   Play,
   Plus,
@@ -42,33 +45,28 @@ type StatusFilter = "all" | ExamStatus;
 const STATUS_STYLE: Record<
   ExamStatus,
   {
-    bg: string;
-    text: string;
+    tint: string;
     dot: string;
     borderLeft: string;
   }
 > = {
   Draf: {
-    bg: "#FBF1E3",
-    text: "#8C5A1B",
+    tint: "tint-amber",
     dot: "#DDA458",
     borderLeft: "#DDA458",
   },
   Siap: {
-    bg: "#E1F5F5",
-    text: "#1E4358",
+    tint: "tint-teal",
     dot: "#81B4B5",
     borderLeft: "#81B4B5",
   },
   Berlangsung: {
-    bg: "#FAE8E8",
-    text: "#9E2A2B",
+    tint: "tint-coral",
     dot: "#D05151",
     borderLeft: "#D05151",
   },
   Selesai: {
-    bg: "#E4F6F3",
-    text: "#1A6B5F",
+    tint: "tint-emerald",
     dot: "#5EC2B4",
     borderLeft: "#5EC2B4",
   },
@@ -243,56 +241,72 @@ export default function KelolaUjianPage() {
     label: string;
     count: number;
     dot: string;
-    activeBg: string;
-    activeText: string;
   }[] = [
-    {
-      id: "all",
-      label: "Semua",
-      count: statusCounts.all,
-      dot: "#112840",
-      activeBg: "#112840",
-      activeText: "#FFFFFF",
-    },
-    {
-      id: "Draf",
-      label: "Draf",
-      count: statusCounts.Draf,
-      dot: "#DDA458",
-      activeBg: "#FBF1E3",
-      activeText: "#8C5A1B",
-    },
-    {
-      id: "Siap",
-      label: "Siap",
-      count: statusCounts.Siap,
-      dot: "#81B4B5",
-      activeBg: "#E1F5F5",
-      activeText: "#1E4358",
-    },
-    {
-      id: "Berlangsung",
-      label: "Berlangsung",
-      count: statusCounts.Berlangsung,
-      dot: "#D05151",
-      activeBg: "#FAE8E8",
-      activeText: "#9E2A2B",
-    },
-    {
-      id: "Selesai",
-      label: "Selesai",
-      count: statusCounts.Selesai,
-      dot: "#5EC2B4",
-      activeBg: "#E4F6F3",
-      activeText: "#1A6B5F",
-    },
+    { id: "all", label: "Semua", count: statusCounts.all, dot: "#81B4B5" },
+    { id: "Draf", label: "Draf", count: statusCounts.Draf, dot: "#DDA458" },
+    { id: "Siap", label: "Siap", count: statusCounts.Siap, dot: "#81B4B5" },
+    { id: "Berlangsung", label: "Berlangsung", count: statusCounts.Berlangsung, dot: "#D05151" },
+    { id: "Selesai", label: "Selesai", count: statusCounts.Selesai, dot: "#5EC2B4" },
   ];
 
   return (
     <div className="flex flex-col gap-5">
+      {/* Mini KPI Summary Cards */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="kpi-card kpi-navy flex items-center justify-between gap-3 p-4">
+          <div>
+            <div className="text-[11px] font-semibold text-white/80">Total Ujian</div>
+            <div className="mt-1 text-2xl font-extrabold tabular-nums text-white">
+              {statusCounts.all}
+            </div>
+          </div>
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/15 text-white">
+            <ClipboardList className="h-5 w-5" />
+          </div>
+        </div>
+        <div className="kpi-card kpi-amber flex items-center justify-between gap-3 p-4">
+          <div>
+            <div className="text-[11px] font-semibold text-white/80">Masih Draf</div>
+            <div className="mt-1 text-2xl font-extrabold tabular-nums text-white">
+              {statusCounts.Draf}
+            </div>
+          </div>
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/15 text-white">
+            <FileEdit className="h-5 w-5" />
+          </div>
+        </div>
+        <div className="kpi-card kpi-teal flex items-center justify-between gap-3 p-4">
+          <div>
+            <div className="text-[11px] font-semibold text-white/80">Siap / Berlangsung</div>
+            <div className="mt-1 text-2xl font-extrabold tabular-nums text-white">
+              {statusCounts.Siap} / {statusCounts.Berlangsung}
+            </div>
+          </div>
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/15 text-white">
+            <Calendar className="h-5 w-5" />
+          </div>
+        </div>
+        <div className="kpi-card kpi-emerald flex items-center justify-between gap-3 p-4">
+          <div>
+            <div className="text-[11px] font-semibold text-white/80">Selesai</div>
+            <div className="mt-1 text-2xl font-extrabold tabular-nums text-white">
+              {statusCounts.Selesai}
+            </div>
+          </div>
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/15 text-white">
+            <CheckCircle2 className="h-5 w-5" />
+          </div>
+        </div>
+      </div>
+
       {/* Status Filter Bar & Primary Actions */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Filter status ujian">
+        <div
+          className="inline-flex flex-wrap items-center gap-1 rounded-xl border p-1"
+          style={{ backgroundColor: "var(--bg-card)", borderColor: "var(--border-subtle)" }}
+          role="tablist"
+          aria-label="Filter status ujian"
+        >
           {filterTabs.map((tab) => {
             const isActive = statusFilter === tab.id;
             return (
@@ -302,23 +316,26 @@ export default function KelolaUjianPage() {
                 role="tab"
                 aria-selected={isActive}
                 onClick={() => setStatusFilter(tab.id)}
-                className="inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-semibold transition cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-bold transition cursor-pointer whitespace-nowrap"
                 style={{
-                  backgroundColor: isActive ? tab.activeBg : "var(--bg-card)",
-                  color: isActive ? tab.activeText : "var(--text-secondary)",
-                  borderColor: isActive ? tab.dot : "var(--border-subtle)",
+                  backgroundColor: isActive ? "var(--btn-primary-bg)" : "transparent",
+                  color: isActive ? "var(--btn-primary-text)" : "var(--text-secondary)",
                 }}
               >
-                <span
-                  className="h-2 w-2 rounded-full"
-                  style={{ backgroundColor: tab.dot }}
-                  aria-hidden="true"
-                />
+                {tab.id !== "all" && (
+                  <span
+                    className="h-2 w-2 rounded-full"
+                    style={{ backgroundColor: isActive ? "currentColor" : tab.dot }}
+                    aria-hidden="true"
+                  />
+                )}
                 <span>{tab.label}</span>
                 <span
-                  className="rounded-md px-1.5 py-0.5 text-[10px] font-bold"
+                  className="rounded-md px-1.5 py-0.5 text-[10px] font-bold tabular-nums"
                   style={{
-                    backgroundColor: isActive ? "rgba(17, 40, 64, 0.1)" : "var(--bg-soft)",
+                    backgroundColor: isActive
+                      ? "color-mix(in srgb, currentColor 16%, transparent)"
+                      : "var(--bg-soft)",
                   }}
                 >
                   {tab.count}
@@ -330,31 +347,27 @@ export default function KelolaUjianPage() {
 
         <div className="flex flex-wrap items-center gap-2">
           <span
-            className="rounded-full px-2.5 py-1 text-[11px] font-bold"
-            style={{
-              backgroundColor: workspace.source === "supabase" ? "#E4F6F3" : "#FBF1E3",
-              color: workspace.source === "supabase" ? "#1A6B5F" : "#8C5A1B",
-            }}
+            className={`${workspace.source === "supabase" ? "tint-emerald" : "tint-amber"} rounded-full px-2.5 py-1 text-[11px] font-bold whitespace-nowrap`}
           >
-            {workspace.source === "supabase" ? "Supabase Live" : "Mode Lokal"}
+            {workspace.source === "supabase" ? "Terhubung ke Database" : "Mode Lokal"}
           </span>
           <button
             type="button"
             onClick={() => setCopyModalOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold transition hover:opacity-85 cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold transition hover:opacity-85 cursor-pointer whitespace-nowrap"
             style={{
               backgroundColor: "var(--bg-card)",
               borderColor: "var(--border-subtle)",
               color: "var(--text-primary)",
             }}
           >
-            <Copy className="h-3.5 w-3.5 text-[#1E4358]" />
+            <Copy className="h-3.5 w-3.5 text-[#81B4B5]" />
             Salin Ujian
           </button>
           <button
             type="button"
             onClick={handleCreateExam}
-            className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold text-white transition hover:opacity-90 cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold text-white transition hover:opacity-90 cursor-pointer whitespace-nowrap"
             style={{ backgroundColor: "#D05151" }}
           >
             <Plus className="h-4 w-4" />
@@ -363,31 +376,25 @@ export default function KelolaUjianPage() {
         </div>
       </div>
 
-      {/* Data Table (F-015 .. F-017) */}
+      {/* Data Table */}
       <div className="surface-card overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-left text-xs">
             <thead>
-              <tr
-                style={{
-                  backgroundColor: "var(--bg-soft)",
-                  borderBottom: "1px solid var(--border-subtle)",
-                  color: "var(--text-secondary)",
-                }}
-              >
-                <th scope="col" className="px-4 py-3 text-[11px] font-bold uppercase tracking-wider">
+              <tr className="thead-nilai">
+                <th scope="col" className="px-4 py-3.5 text-[11px] font-bold uppercase tracking-wider whitespace-nowrap">
                   Nama Ujian
                 </th>
-                <th scope="col" className="px-4 py-3 text-[11px] font-bold uppercase tracking-wider">
+                <th scope="col" className="px-4 py-3.5 text-[11px] font-bold uppercase tracking-wider whitespace-nowrap">
                   Rentang Tanggal
                 </th>
-                <th scope="col" className="px-4 py-3 text-[11px] font-bold uppercase tracking-wider">
+                <th scope="col" className="px-4 py-3.5 text-[11px] font-bold uppercase tracking-wider whitespace-nowrap">
                   Siswa &amp; Ruangan
                 </th>
-                <th scope="col" className="px-4 py-3 text-[11px] font-bold uppercase tracking-wider">
+                <th scope="col" className="px-4 py-3.5 text-[11px] font-bold uppercase tracking-wider whitespace-nowrap">
                   Status
                 </th>
-                <th scope="col" className="px-4 py-3 text-[11px] font-bold uppercase tracking-wider">
+                <th scope="col" className="px-4 py-3.5 text-[11px] font-bold uppercase tracking-wider whitespace-nowrap">
                   Aksi
                 </th>
               </tr>
@@ -397,7 +404,7 @@ export default function KelolaUjianPage() {
                 <tr>
                   <td
                     colSpan={5}
-                    className="px-4 py-10 text-center text-sm"
+                    className="px-4 py-12 text-center text-sm"
                     style={{ color: "var(--text-muted)" }}
                   >
                     Tidak ada ujian yang cocok dengan filter atau pencarian saat ini.
@@ -422,10 +429,10 @@ export default function KelolaUjianPage() {
                         className="px-4 py-3.5"
                         style={{ borderLeft: `3px solid ${stStyle.borderLeft}` }}
                       >
-                        <div className="text-[13px] font-bold" style={{ color: "var(--text-primary)" }}>
+                        <div className="text-[13px] font-bold whitespace-nowrap" style={{ color: "var(--text-primary)" }}>
                           {bundle.exam.name}
                         </div>
-                        <div className="mt-0.5 text-[11px]" style={{ color: "var(--text-muted)" }}>
+                        <div className="mt-0.5 text-[11px] whitespace-nowrap" style={{ color: "var(--text-muted)" }}>
                           {bundle.sessions.length} sesi • Batas pelanggaran {bundle.exam.violation_limit}x
                           {totalPkg > 0 && (
                             <span className="ml-2 font-semibold" style={{ color: "var(--text-secondary)" }}>
@@ -435,7 +442,7 @@ export default function KelolaUjianPage() {
                         </div>
                       </td>
 
-                      <td className="whitespace-nowrap px-4 py-3.5" style={{ color: "var(--text-secondary)" }}>
+                      <td className="whitespace-nowrap px-4 py-3.5 tabular-nums" style={{ color: "var(--text-secondary)" }}>
                         <div className="inline-flex items-center gap-1.5">
                           <Calendar className="h-3.5 w-3.5 text-[#81B4B5]" aria-hidden="true" />
                           <span>
@@ -445,28 +452,21 @@ export default function KelolaUjianPage() {
                       </td>
 
                       <td className="px-4 py-3.5">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span
-                            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold"
-                            style={{ backgroundColor: "#E1F5F5", color: "#1E4358" }}
-                          >
+                        <div className="flex items-center gap-1.5 whitespace-nowrap">
+                          <span className="tint-teal inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold">
                             <Users className="h-3 w-3" aria-hidden="true" />
                             {uniqueStudents} Siswa
                           </span>
-                          <span
-                            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold"
-                            style={{ backgroundColor: "#FBF1E3", color: "#8C5A1B" }}
-                          >
+                          <span className="tint-amber inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold">
                             <Building2 className="h-3 w-3" aria-hidden="true" />
                             {uniqueRooms} Ruangan
                           </span>
                         </div>
                       </td>
 
-                      <td className="px-4 py-3.5">
+                      <td className="px-4 py-3.5 whitespace-nowrap">
                         <span
-                          className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold"
-                          style={{ backgroundColor: stStyle.bg, color: stStyle.text }}
+                          className={`${stStyle.tint} inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold`}
                         >
                           <span
                             className={`h-1.5 w-1.5 rounded-full ${st === "Berlangsung" ? "animate-pulse" : ""}`}
@@ -482,7 +482,7 @@ export default function KelolaUjianPage() {
                           <button
                             type="button"
                             onClick={() => setDetailExam(bundle)}
-                            className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition hover:opacity-80 cursor-pointer"
+                            className="inline-flex whitespace-nowrap items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition hover:opacity-80 cursor-pointer"
                             style={{
                               backgroundColor: "var(--bg-panel)",
                               borderColor: "var(--border-subtle)",
@@ -496,7 +496,7 @@ export default function KelolaUjianPage() {
                           {st === "Draf" && (
                             <Link
                               href={`/admin/kelola-ujian/${bundle.exam.id}`}
-                              className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-bold text-white transition hover:opacity-90 cursor-pointer"
+                              className="inline-flex whitespace-nowrap items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-bold text-white transition hover:opacity-90 cursor-pointer"
                               style={{ backgroundColor: "#DDA458" }}
                             >
                               <Play className="h-3 w-3" />
@@ -508,8 +508,7 @@ export default function KelolaUjianPage() {
                             <button
                               type="button"
                               onClick={() => setEditAllocExam(bundle)}
-                              className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-bold transition hover:opacity-90 cursor-pointer"
-                              style={{ backgroundColor: "#CFE8E9", color: "#112840" }}
+                              className="tint-teal inline-flex whitespace-nowrap items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-bold transition hover:opacity-85 cursor-pointer"
                             >
                               <Edit3 className="h-3 w-3" />
                               Edit Pembagian
@@ -520,11 +519,11 @@ export default function KelolaUjianPage() {
                             <button
                               type="button"
                               onClick={() => setDocsExam(bundle)}
-                              className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-bold text-white transition hover:opacity-90 cursor-pointer"
-                              style={{ backgroundColor: "#112840" }}
+                              className="inline-flex whitespace-nowrap items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-bold text-white transition hover:opacity-90 cursor-pointer"
+                              style={{ backgroundColor: "#1E4358" }}
                             >
                               <Download className="h-3 w-3" />
-                              Unduh Dokumen
+                              Dokumen
                             </button>
                           )}
 
@@ -532,18 +531,17 @@ export default function KelolaUjianPage() {
                             <button
                               type="button"
                               onClick={() => setReprintExam(bundle)}
-                              className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-bold transition hover:opacity-90 cursor-pointer"
-                              style={{ backgroundColor: "#E4F6F3", color: "#1A6B5F" }}
+                              className="tint-emerald inline-flex whitespace-nowrap items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-bold transition hover:opacity-85 cursor-pointer"
                             >
                               <Printer className="h-3 w-3" />
-                              Cetak Ulang Kartu
+                              Cetak Ulang
                             </button>
                           )}
 
                           {st === "Berlangsung" && (
                             <Link
                               href="/admin/pantau-ujian"
-                              className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-bold text-white transition hover:opacity-90"
+                              className="inline-flex whitespace-nowrap items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-bold text-white transition hover:opacity-90"
                               style={{ backgroundColor: "#D05151" }}
                             >
                               <MonitorCheck className="h-3 w-3" />
@@ -554,7 +552,7 @@ export default function KelolaUjianPage() {
                           <button
                             type="button"
                             onClick={() => handleCloneExam(bundle)}
-                            className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition hover:opacity-80 cursor-pointer"
+                            className="inline-flex whitespace-nowrap items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition hover:opacity-80 cursor-pointer"
                             style={{
                               borderColor: "var(--border-subtle)",
                               color: "var(--text-secondary)",
@@ -568,8 +566,7 @@ export default function KelolaUjianPage() {
                             <button
                               type="button"
                               onClick={() => setDeleteTarget(bundle)}
-                              className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-bold transition hover:opacity-85 cursor-pointer"
-                              style={{ backgroundColor: "#FAE8E8", color: "#D05151" }}
+                              className="tint-coral inline-flex whitespace-nowrap items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-bold transition hover:opacity-85 cursor-pointer"
                             >
                               <Trash2 className="h-3 w-3" />
                               Hapus

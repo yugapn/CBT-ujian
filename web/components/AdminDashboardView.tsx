@@ -71,7 +71,7 @@ export function AdminDashboardView() {
   return (
     <div className="flex flex-col gap-6">
       {/* 1. Strip Kategori */}
-      <section className="flex items-center gap-3 overflow-x-auto no-scrollbar pb-1">
+      <section className="flex items-center gap-3 overflow-x-auto no-scrollbar pt-2 pb-2">
         {ADMIN_CATEGORIES.map((cat) => {
           const isActive = activeCategory === cat.id;
           return (
@@ -79,7 +79,7 @@ export function AdminDashboardView() {
               key={cat.id}
               type="button"
               onClick={() => setActiveCategory(cat.id)}
-              className="group relative flex shrink-0 flex-col items-center gap-1.5 px-2 pt-1 pb-2 cursor-pointer"
+              className="group relative flex shrink-0 flex-col items-center gap-1.5 px-2 pt-2 pb-2 cursor-pointer"
             >
               <div
                 className={`flex h-11 w-11 items-center justify-center rounded-2xl transition-transform duration-150 group-hover:-translate-y-0.5 ${

@@ -5,11 +5,9 @@ import {
   Eye,
   EyeOff,
   GraduationCap,
-  Info,
   Lock,
   Mail,
   ShieldCheck,
-  X,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
@@ -27,7 +25,6 @@ export function LoginView() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
-  const [infoOpen, setInfoOpen] = useState(false);
 
   const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -251,17 +248,6 @@ export function LoginView() {
               </button>
             </form>
 
-            <div className="text-center">
-              <button
-                type="button"
-                onClick={() => setInfoOpen(true)}
-                className="text-xs font-semibold underline-offset-4 hover:underline cursor-pointer"
-                style={{ color: "var(--text-secondary)" }}
-              >
-                Info Pembuatan Akun (F-006 / F-008)
-              </button>
-            </div>
-
             <div
               className="border-t pt-4 space-y-2.5"
               style={{ borderColor: "var(--divider)" }}
@@ -346,53 +332,6 @@ export function LoginView() {
           </div>
         </section>
       </main>
-
-      {infoOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div
-            className="fixed inset-0 bg-[#0E293D]/70"
-            onClick={() => setInfoOpen(false)}
-          />
-          <div className="relative z-10 w-full max-w-md rounded-3xl border border-[#81B4B5]/30 bg-[#112840] p-6 text-white shadow-2xl">
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#D05151]">
-                  <Info className="h-5 w-5" />
-                </div>
-                <div>
-                  <h3 className="text-base font-extrabold">
-                    Info Pembuatan Akun
-                  </h3>
-                  <p className="text-[11px] text-[#81B4B5]">
-                    Kebijakan Akses SaksiUjian (F-006 / F-008)
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setInfoOpen(false)}
-                aria-label="Tutup modal"
-                className="rounded-full p-1.5 text-[#CFE8E9] hover:bg-[#1E4358] cursor-pointer"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-            <p className="mt-4 text-xs sm:text-sm leading-relaxed text-[#CFE8E9]">
-              Pendaftaran mandiri dinonaktifkan demi keamanan ujian sekolah.
-              Seluruh akun <strong>Admin, Guru, dan Siswa</strong> dibuat serta
-              dikelola oleh <strong>Admin Sekolah</strong> melalui menu Master
-              Data.
-            </p>
-            <button
-              type="button"
-              onClick={() => setInfoOpen(false)}
-              className="btn-coral mt-5 w-full py-2.5 text-xs"
-            >
-              Saya Mengerti
-            </button>
-          </div>
-        </div>
-      )}
     </>
   );
 }

@@ -39,7 +39,7 @@ export interface CbtWorkspaceData {
   adminProfile: AdminAccountProfile;
 }
 
-const STORAGE_KEY = "saksiujian_cbt_workspace_v1";
+const STORAGE_KEY = "saksiujian_cbt_workspace_v2";
 
 function uid(prefix: string): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
@@ -117,6 +117,24 @@ export function createInitialDemoData(): CbtWorkspaceData {
     { id: "std-8", nis: "2024002", full_name: "Hafiz Maulana", class_id: "cls-3" },
     { id: "std-9", nis: "2024003", full_name: "Intan Permata", class_id: "cls-4" },
     { id: "std-10", nis: "2024004", full_name: "Joko Widodo Putra", class_id: "cls-4" },
+    // Tambahan siswa X RPL 1 untuk simulasi daftar nilai & scroll
+    { id: "std-11", nis: "2025007", full_name: "Kiki Amelia", class_id: "cls-1" },
+    { id: "std-12", nis: "2025008", full_name: "Lukman Hakim", class_id: "cls-1" },
+    { id: "std-13", nis: "2025009", full_name: "Maya Sari Dewi", class_id: "cls-1" },
+    { id: "std-14", nis: "2025010", full_name: "Naufal Dzaky", class_id: "cls-1" },
+    { id: "std-15", nis: "2025011", full_name: "Olivia Rahma", class_id: "cls-1" },
+    { id: "std-16", nis: "2025012", full_name: "Pratama Yudha", class_id: "cls-1" },
+    { id: "std-17", nis: "2025013", full_name: "Qori Annisa", class_id: "cls-1" },
+    { id: "std-18", nis: "2025014", full_name: "Raka Mahendra", class_id: "cls-1" },
+    { id: "std-19", nis: "2025015", full_name: "Salma Nuraini", class_id: "cls-1" },
+    { id: "std-20", nis: "2025016", full_name: "Teguh Santoso", class_id: "cls-1" },
+    { id: "std-21", nis: "2025017", full_name: "Umar Al-Farizi", class_id: "cls-1" },
+    { id: "std-22", nis: "2025018", full_name: "Vina Agustina", class_id: "cls-1" },
+    { id: "std-23", nis: "2025019", full_name: "Wahyu Hidayat", class_id: "cls-1" },
+    { id: "std-24", nis: "2025020", full_name: "Xena Maharani", class_id: "cls-1" },
+    { id: "std-25", nis: "2025021", full_name: "Yoga Pratama", class_id: "cls-1" },
+    { id: "std-26", nis: "2025022", full_name: "Zahra Aulia", class_id: "cls-1" },
+    { id: "std-27", nis: "2025023", full_name: "Arif Budiman", class_id: "cls-1" },
   ];
 
   // Exam 1: Siap
@@ -301,10 +319,46 @@ export function createInitialDemoData(): CbtWorkspaceData {
     cards: [],
   };
 
+  const extraXrpl1Correct = [30, 28, 25, 22, 19, 26, 29, 16, 23, 27, 20, 14, 24, 28, 18, 25, 21];
+  const extraXrpl1Ids = students.slice(10).map((s) => s.id);
+  const extraXrpl1Assignments: ExamStudentAssignment[] = extraXrpl1Ids.map((sid, i) => ({
+    id: `sa-xrpl-${i + 1}`,
+    exam_id: exam2Id,
+    session_id: "ses-21",
+    room_id: i % 2 === 0 ? "rm-1" : "rm-2",
+    student_id: sid,
+  }));
+  exam2.studentAssignments.push(...extraXrpl1Assignments);
+
+  const extraXrpl1Attempts: ExamAttempt[] = extraXrpl1Ids.map((sid, i) => {
+    const correct = extraXrpl1Correct[i] ?? 24;
+    const score = Math.round((correct / 30) * 100);
+    return {
+      id: `att-xrpl-${i + 1}`,
+      exam_id: exam2Id,
+      session_id: "ses-21",
+      schedule_cell_id: "cel-21",
+      student_id: sid,
+      room_id: i % 2 === 0 ? "rm-1" : "rm-2",
+      subject_id: "sub-3",
+      teacher_id: "tch-3",
+      attendance_status: "Selesai",
+      entered_at: `2026-10-12T07:${String(20 + (i % 20)).padStart(2, "0")}:00Z`,
+      submitted_at: `2026-10-12T08:${String(35 + (i % 25)).padStart(2, "0")}:00Z`,
+      verification_status: i === 7 ? "Verif admin" : i === 11 ? "Tanpa verif" : "Normal",
+      correct_count: correct,
+      total_questions: 30,
+      score,
+      is_published: true,
+      violation_count: i === 7 ? 3 : i === 11 ? 1 : 0,
+    };
+  });
+
   const attempts: ExamAttempt[] = [
     { id: "att-1", exam_id: exam2Id, session_id: "ses-21", schedule_cell_id: "cel-21", student_id: "std-1", room_id: "rm-1", subject_id: "sub-3", teacher_id: "tch-3", attendance_status: "Selesai", entered_at: "2026-10-12T07:25:00Z", submitted_at: "2026-10-12T08:52:00Z", verification_status: "Normal", correct_count: 27, total_questions: 30, score: 90, is_published: true, violation_count: 0 },
     { id: "att-2", exam_id: exam2Id, session_id: "ses-21", schedule_cell_id: "cel-21", student_id: "std-2", room_id: "rm-1", subject_id: "sub-3", teacher_id: "tch-3", attendance_status: "Selesai", entered_at: "2026-10-12T07:27:00Z", submitted_at: "2026-10-12T08:59:00Z", verification_status: "Verif admin", correct_count: 24, total_questions: 30, score: 80, is_published: true, violation_count: 3 },
     { id: "att-3", exam_id: exam2Id, session_id: "ses-21", schedule_cell_id: "cel-21", student_id: "std-3", room_id: "rm-1", subject_id: "sub-3", teacher_id: "tch-3", attendance_status: "Selesai", entered_at: "2026-10-12T07:29:00Z", submitted_at: "2026-10-12T09:00:00Z", verification_status: "Tanpa verif", correct_count: 21, total_questions: 30, score: 70, is_published: true, violation_count: 1 },
+    ...extraXrpl1Attempts,
     { id: "att-4", exam_id: exam2Id, session_id: "ses-21", schedule_cell_id: "cel-22", student_id: "std-4", room_id: "rm-2", subject_id: "sub-2", teacher_id: "tch-2", attendance_status: "Selesai", entered_at: "2026-10-12T07:26:00Z", submitted_at: "2026-10-12T08:48:00Z", verification_status: "Normal", correct_count: 36, total_questions: 40, score: 90, is_published: false, violation_count: 0 },
     { id: "att-5", exam_id: exam2Id, session_id: "ses-21", schedule_cell_id: "cel-22", student_id: "std-5", room_id: "rm-2", subject_id: "sub-2", teacher_id: "tch-2", attendance_status: "Selesai", entered_at: "2026-10-12T07:28:00Z", submitted_at: "2026-10-12T08:55:00Z", verification_status: "Normal", correct_count: 32, total_questions: 40, score: 80, is_published: false, violation_count: 2 },
     { id: "att-6", exam_id: exam2Id, session_id: "ses-21", schedule_cell_id: "cel-22", student_id: "std-6", room_id: "rm-2", subject_id: "sub-2", teacher_id: "tch-2", attendance_status: "Belum masuk", entered_at: null, submitted_at: null, verification_status: "Normal", correct_count: 0, total_questions: 40, score: 0, is_published: false, violation_count: 0 },
@@ -355,6 +409,9 @@ export function createInitialDemoData(): CbtWorkspaceData {
       full_name: "Hendra Wijaya",
       email: "admin@smk.sch.id",
       role: "admin",
+      is_active: true,
+      created_at: "2026-07-15T08:00:00Z",
+      updated_at: "2026-12-18T08:05:00Z",
     },
   };
 }
@@ -537,6 +594,9 @@ export async function fetchWorkspaceData(): Promise<CbtWorkspaceData> {
           full_name: prof.full_name,
           email: prof.email,
           role: prof.role,
+          is_active: prof.is_active,
+          created_at: prof.created_at,
+          updated_at: prof.updated_at,
         };
       } else {
         adminProfile = {

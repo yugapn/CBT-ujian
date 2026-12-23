@@ -1,7 +1,22 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Building2, CheckCircle2, History, RotateCcw, Save } from "lucide-react";
+import {
+  Building2,
+  CalendarDays,
+  CheckCircle2,
+  ChevronRight,
+  Clock,
+  FileText,
+  History,
+  Image as ImageIcon,
+  MapPin,
+  RotateCcw,
+  Save,
+  Search,
+  Users,
+  Zap,
+} from "lucide-react";
 import { useAdminSearch } from "@/components/AdminShell";
 import {
   appendActivityLog,
@@ -12,18 +27,37 @@ import { createClient } from "@/lib/supabase/client";
 
 type SettingTab = "identitas" | "riwayat";
 
-function getActionBadgeStyle(actionType: string): { bg: string; text: string } {
+function getActionTint(actionType: string): string {
   const lower = actionType.toLowerCase();
   if (lower.includes("hapus") || lower.includes("buka kunci") || lower.includes("reset")) {
-    return { bg: "#FAE8E8", text: "#9E2A2B" };
+    return "tint-coral";
   }
   if (lower.includes("kunci") || lower.includes("umumkan") || lower.includes("selesai")) {
-    return { bg: "#E4F6F3", text: "#1A6B5F" };
+    return "tint-emerald";
   }
-  if (lower.includes("setting") || lower.includes("pembagian")) {
-    return { bg: "#FBF1E3", text: "#8C5A1B" };
+  if (lower.includes("setting") || lower.includes("pembagian") || lower.includes("profil")) {
+    return "tint-amber";
   }
-  return { bg: "#E1F5F5", text: "#1E4358" };
+  return "tint-teal";
+}
+
+function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "AD";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+}
+
+function formatDateTimeId(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleString("id-ID", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 }
 
 export default function SettingPage() {
@@ -31,17 +65,19 @@ export default function SettingPage() {
   const [workspace, setWorkspace] = useState<CbtWorkspaceData | null>(null);
   const [tab, setTab] = useState<SettingTab>("identitas");
 
-  // Form state for F-104
+  // Form state Identitas Sekolah
   const [schoolName, setSchoolName] = useState("");
   const [address, setAddress] = useState("");
   const [academicYear, setAcademicYear] = useState("");
-  const [logoUrl, setLogoUrl] = useState<string | null>(null);
-  const [savedMsg, setSavedMsg] = useState("");
+  const [logoUrl, setLogoUrl] = useState<string>("");
+  const [savedMsg, setSavedMsg] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
 
-  // Filters for F-105
+  // Filters Riwayat Aktivitas
   const [dateFilter, setDateFilter] = useState("");
   const [actorFilter, setActorFilter] = useState("all");
   const [actionFilter, setActionFilter] = useState("all");
+  const [logSearch, setLogSearch] = useState("");
 
   useEffect(() => {
     fetchWorkspaceData().then((data) => {
@@ -49,7 +85,7 @@ export default function SettingPage() {
       setSchoolName(data.schoolSettings.school_name);
       setAddress(data.schoolSettings.address);
       setAcademicYear(data.schoolSettings.academic_year);
-      setLogoUrl(data.schoolSettings.logo_url);
+      setLogoUrl(data.schoolSettings.logo_url ?? "");
     });
   }, []);
 
@@ -64,7 +100,7 @@ export default function SettingPage() {
 
   const filteredLogs = useMemo(() => {
     if (!workspace) return [];
-    const q = searchQuery.trim().toLowerCase();
+    const q = (logSearch || searchQuery).trim().toLowerCase();
     return workspace.activityLogs.filter((log) => {
       if (dateFilter && !log.occurred_at.startsWith(dateFilter)) return false;
       if (actorFilter !== "all" && log.actor_name !== actorFilter) return false;
@@ -79,31 +115,57 @@ export default function SettingPage() {
       }
       return true;
     });
-  }, [workspace, dateFilter, actorFilter, actionFilter, searchQuery]);
+  }, [workspace, dateFilter, actorFilter, actionFilter, logSearch, searchQuery]);
 
   if (!workspace) {
     return (
       <div className="surface-card p-8 text-center text-sm" style={{ color: "var(--text-muted)" }}>
-        Memuat Setting &amp; Riwayat Aktivitas...
+        Memuat pengaturan...
       </div>
     );
   }
 
+  const orig = workspace.schoolSettings;
+  const hasChanges =
+    schoolName.trim() !== orig.school_name ||
+    academicYear.trim() !== orig.academic_year ||
+    address.trim() !== orig.address ||
+    (logoUrl.trim() || "") !== (orig.logo_url ?? "");
+
+  const handleResetForm = () => {
+    setSchoolName(orig.school_name);
+    setAddress(orig.address);
+    setAcademicYear(orig.academic_year);
+    setLogoUrl(orig.logo_url ?? "");
+    setSavedMsg(null);
+  };
+
   const handleSaveSchool = async (e: React.FormEvent) => {
     e.preventDefault();
-    const updatedSettings = {
-      ...workspace.schoolSettings,
-      school_name: schoolName.trim() || workspace.schoolSettings.school_name,
-      address: address.trim(),
-      academic_year: academicYear.trim() || "2026/2027",
-      logo_url: logoUrl,
-      updated_at: new Date().toISOString(),
-    };
+    if (!hasChanges) return;
+    setSavedMsg(null);
 
-    if (workspace.source === "supabase") {
-      try {
+    const trimmedName = schoolName.trim();
+    const trimmedYear = academicYear.trim();
+    if (!trimmedName || !trimmedYear) {
+      setSavedMsg({ type: "err", text: "Nama sekolah dan tahun pelajaran wajib diisi." });
+      return;
+    }
+
+    setBusy(true);
+    try {
+      const updatedSettings = {
+        ...orig,
+        school_name: trimmedName,
+        address: address.trim(),
+        academic_year: trimmedYear,
+        logo_url: logoUrl.trim() || null,
+        updated_at: new Date().toISOString(),
+      };
+
+      if (workspace.source === "supabase") {
         const supabase = createClient();
-        await supabase
+        const { error } = await supabase
           .from("school_settings")
           .update({
             school_name: updatedSettings.school_name,
@@ -113,43 +175,50 @@ export default function SettingPage() {
             updated_at: updatedSettings.updated_at,
           })
           .eq("id", updatedSettings.id);
-      } catch {
-        // fallback to local persistence
+        if (error) {
+          setSavedMsg({ type: "err", text: error.message });
+          return;
+        }
       }
-    }
 
-    const next = await appendActivityLog(
-      { ...workspace, schoolSettings: updatedSettings },
-      "Perubahan Setting",
-      `Memperbarui Identitas Sekolah (${updatedSettings.school_name}, TP ${updatedSettings.academic_year})`,
-      "school_settings",
-      updatedSettings.id
-    );
-    setWorkspace(next);
-    setSavedMsg("Identitas sekolah berhasil disimpan.");
-    setTimeout(() => setSavedMsg(""), 3000);
+      const next = await appendActivityLog(
+        { ...workspace, schoolSettings: updatedSettings },
+        "Perubahan Setting",
+        `Memperbarui Identitas Sekolah (${updatedSettings.school_name}, TP ${updatedSettings.academic_year})`,
+        "school_settings",
+        updatedSettings.id
+      );
+      setWorkspace(next);
+      setSavedMsg({ type: "ok", text: "Identitas sekolah berhasil disimpan." });
+      setTimeout(() => setSavedMsg(null), 3500);
+    } finally {
+      setBusy(false);
+    }
   };
 
-  const hasLogFilters = Boolean(dateFilter || actorFilter !== "all" || actionFilter !== "all");
+  const hasLogFilters = Boolean(
+    dateFilter || actorFilter !== "all" || actionFilter !== "all" || logSearch.trim()
+  );
 
   return (
     <div className="flex flex-col gap-5">
-      {/* Tabs */}
-      <div className="flex flex-wrap items-center gap-3">
+      {/* Segmented Tabs */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div
           className="inline-flex rounded-xl border p-1"
           style={{ backgroundColor: "var(--bg-card)", borderColor: "var(--border-subtle)" }}
           role="tablist"
+          aria-label="Tab pengaturan"
         >
           <button
             type="button"
             role="tab"
             aria-selected={tab === "identitas"}
             onClick={() => setTab("identitas")}
-            className="inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-bold transition cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-bold transition cursor-pointer"
             style={{
-              backgroundColor: tab === "identitas" ? "#112840" : "transparent",
-              color: tab === "identitas" ? "#FFFFFF" : "var(--text-secondary)",
+              backgroundColor: tab === "identitas" ? "var(--btn-primary-bg)" : "transparent",
+              color: tab === "identitas" ? "var(--btn-primary-text)" : "var(--text-secondary)",
             }}
           >
             <Building2 className="h-3.5 w-3.5" />
@@ -160,18 +229,21 @@ export default function SettingPage() {
             role="tab"
             aria-selected={tab === "riwayat"}
             onClick={() => setTab("riwayat")}
-            className="inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-bold transition cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-bold transition cursor-pointer"
             style={{
-              backgroundColor: tab === "riwayat" ? "#112840" : "transparent",
-              color: tab === "riwayat" ? "#FFFFFF" : "var(--text-secondary)",
+              backgroundColor: tab === "riwayat" ? "var(--btn-primary-bg)" : "transparent",
+              color: tab === "riwayat" ? "var(--btn-primary-text)" : "var(--text-secondary)",
             }}
           >
             <History className="h-3.5 w-3.5" />
             Riwayat Aktivitas
             <span
-              className="rounded-md px-1.5 py-0.5 text-[10px] font-bold"
+              className="rounded-md px-1.5 py-0.5 text-[10px] font-bold tabular-nums"
               style={{
-                backgroundColor: tab === "riwayat" ? "rgba(255,255,255,0.2)" : "var(--bg-soft)",
+                backgroundColor:
+                  tab === "riwayat"
+                    ? "color-mix(in srgb, currentColor 16%, transparent)"
+                    : "var(--bg-soft)",
               }}
             >
               {workspace.activityLogs.length}
@@ -180,152 +252,232 @@ export default function SettingPage() {
         </div>
       </div>
 
-      {/* F-104 IDENTITAS SEKOLAH */}
+      {/* TAB 1: IDENTITAS SEKOLAH */}
       {tab === "identitas" && (
-        <div className="grid gap-5 lg:grid-cols-5">
-          <form onSubmit={handleSaveSchool} className="surface-card space-y-4 p-6 lg:col-span-3">
-            <div className="flex items-center gap-3 border-b pb-4" style={{ borderColor: "var(--divider)" }}>
-              <div
-                className="flex h-10 w-10 items-center justify-center rounded-xl"
-                style={{ backgroundColor: "#FBF1E3", color: "#8C5A1B" }}
-              >
-                <Building2 className="h-5 w-5" />
-              </div>
-              <div>
-                <h2 className="text-sm font-bold" style={{ color: "var(--text-primary)" }}>
-                  Identitas Sekolah
-                </h2>
-                <p className="text-xs" style={{ color: "var(--text-muted)" }}>
-                  Informasi ini otomatis dipakai di kepala dokumen jadwal, kartu QR, kisi-kisi, dan laporan.
-                </p>
-              </div>
-            </div>
+        <form onSubmit={handleSaveSchool} className="grid gap-5 lg:grid-cols-12 items-start">
+          {/* Kolom Kiri: Form Identitas Sekolah */}
+          <div className="flex flex-col gap-5 lg:col-span-7">
+            <section className="surface-card overflow-hidden">
+              <div className="h-1.5 w-full" style={{ backgroundColor: "#D68583" }} />
 
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="sm:col-span-2">
-                <label className="mb-1.5 block text-xs font-semibold" style={{ color: "var(--text-secondary)" }}>
-                  Nama Sekolah
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={schoolName}
-                  onChange={(e) => setSchoolName(e.target.value)}
-                  className="w-full rounded-xl border px-3.5 py-2.5 text-sm outline-none transition focus:ring-2 focus:ring-[#81B4B5]"
-                  style={{
-                    backgroundColor: "var(--bg-panel)",
-                    borderColor: "var(--border-subtle)",
-                    color: "var(--text-primary)",
-                  }}
-                />
+              <div className="p-6">
+                <div className="mb-5 flex items-center gap-3">
+                  <div className="tint-amber flex h-10 w-10 items-center justify-center rounded-2xl">
+                    <Building2 className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <h2 className="text-sm font-extrabold" style={{ color: "var(--text-primary)" }}>
+                      Identitas Sekolah
+                    </h2>
+                    <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
+                      Dipakai otomatis pada kop jadwal, kartu peserta QR, kisi-kisi, dan laporan.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="sm:col-span-2">
+                    <label
+                      htmlFor="setting-school-name"
+                      className="mb-1.5 block text-xs font-semibold"
+                      style={{ color: "var(--text-secondary)" }}
+                    >
+                      Nama Sekolah
+                    </label>
+                    <div className="relative flex items-center">
+                      <span className="tint-teal pointer-events-none absolute left-2 flex h-7 w-7 items-center justify-center rounded-lg">
+                        <Building2 className="h-3.5 w-3.5" />
+                      </span>
+                      <input
+                        id="setting-school-name"
+                        type="text"
+                        required
+                        value={schoolName}
+                        onChange={(e) => setSchoolName(e.target.value)}
+                        className="w-full rounded-xl border py-2.5 pl-11 pr-3.5 text-sm font-medium outline-none transition focus:ring-2 focus:ring-[#81B4B5]"
+                        style={{
+                          backgroundColor: "var(--bg-panel)",
+                          borderColor: "var(--border-subtle)",
+                          color: "var(--text-primary)",
+                        }}
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="setting-academic-year"
+                      className="mb-1.5 block text-xs font-semibold"
+                      style={{ color: "var(--text-secondary)" }}
+                    >
+                      Tahun Pelajaran Aktif
+                    </label>
+                    <div className="relative flex items-center">
+                      <span className="tint-emerald pointer-events-none absolute left-2 flex h-7 w-7 items-center justify-center rounded-lg">
+                        <CalendarDays className="h-3.5 w-3.5" />
+                      </span>
+                      <input
+                        id="setting-academic-year"
+                        type="text"
+                        required
+                        value={academicYear}
+                        onChange={(e) => setAcademicYear(e.target.value)}
+                        placeholder="2026/2027"
+                        className="w-full rounded-xl border py-2.5 pl-11 pr-3.5 text-sm font-medium outline-none transition focus:ring-2 focus:ring-[#81B4B5]"
+                        style={{
+                          backgroundColor: "var(--bg-panel)",
+                          borderColor: "var(--border-subtle)",
+                          color: "var(--text-primary)",
+                        }}
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="setting-logo-url"
+                      className="mb-1.5 block text-xs font-semibold"
+                      style={{ color: "var(--text-secondary)" }}
+                    >
+                      URL Logo Sekolah (Opsional)
+                    </label>
+                    <div className="relative flex items-center">
+                      <span className="tint-amber pointer-events-none absolute left-2 flex h-7 w-7 items-center justify-center rounded-lg">
+                        <ImageIcon className="h-3.5 w-3.5" />
+                      </span>
+                      <input
+                        id="setting-logo-url"
+                        type="text"
+                        value={logoUrl}
+                        onChange={(e) => setLogoUrl(e.target.value)}
+                        placeholder="https://.../logo.png"
+                        className="w-full rounded-xl border py-2.5 pl-11 pr-3.5 text-sm outline-none transition focus:ring-2 focus:ring-[#81B4B5]"
+                        style={{
+                          backgroundColor: "var(--bg-panel)",
+                          borderColor: "var(--border-subtle)",
+                          color: "var(--text-primary)",
+                        }}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="sm:col-span-2">
+                    <label
+                      htmlFor="setting-address"
+                      className="mb-1.5 block text-xs font-semibold"
+                      style={{ color: "var(--text-secondary)" }}
+                    >
+                      Alamat Sekolah (Opsional)
+                    </label>
+                    <div className="relative flex items-start">
+                      <span className="tint-coral pointer-events-none absolute left-2 top-2.5 flex h-7 w-7 items-center justify-center rounded-lg">
+                        <MapPin className="h-3.5 w-3.5" />
+                      </span>
+                      <textarea
+                        id="setting-address"
+                        rows={3}
+                        value={address}
+                        onChange={(e) => setAddress(e.target.value)}
+                        placeholder="Jl. Pendidikan No. 1..."
+                        className="w-full rounded-xl border py-2.5 pl-11 pr-3.5 text-sm outline-none transition focus:ring-2 focus:ring-[#81B4B5]"
+                        style={{
+                          backgroundColor: "var(--bg-panel)",
+                          borderColor: "var(--border-subtle)",
+                          color: "var(--text-primary)",
+                        }}
+                      />
+                    </div>
+                  </div>
+                </div>
               </div>
+            </section>
 
-              <div>
-                <label className="mb-1.5 block text-xs font-semibold" style={{ color: "var(--text-secondary)" }}>
-                  Tahun Pelajaran Aktif
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={academicYear}
-                  onChange={(e) => setAcademicYear(e.target.value)}
-                  placeholder="2026/2027"
-                  className="w-full rounded-xl border px-3.5 py-2.5 text-sm outline-none transition focus:ring-2 focus:ring-[#81B4B5]"
-                  style={{
-                    backgroundColor: "var(--bg-panel)",
-                    borderColor: "var(--border-subtle)",
-                    color: "var(--text-primary)",
-                  }}
-                />
-              </div>
-
-              <div>
-                <label className="mb-1.5 block text-xs font-semibold" style={{ color: "var(--text-secondary)" }}>
-                  URL Logo Sekolah (Opsional)
-                </label>
-                <input
-                  type="text"
-                  value={logoUrl ?? ""}
-                  onChange={(e) => setLogoUrl(e.target.value || null)}
-                  placeholder="https://.../logo.png"
-                  className="w-full rounded-xl border px-3.5 py-2.5 text-sm outline-none transition focus:ring-2 focus:ring-[#81B4B5]"
-                  style={{
-                    backgroundColor: "var(--bg-panel)",
-                    borderColor: "var(--border-subtle)",
-                    color: "var(--text-primary)",
-                  }}
-                />
-              </div>
-
-              <div className="sm:col-span-2">
-                <label className="mb-1.5 block text-xs font-semibold" style={{ color: "var(--text-secondary)" }}>
-                  Alamat Sekolah (Opsional)
-                </label>
-                <textarea
-                  rows={3}
-                  value={address}
-                  onChange={(e) => setAddress(e.target.value)}
-                  className="w-full rounded-xl border px-3.5 py-2.5 text-sm outline-none transition focus:ring-2 focus:ring-[#81B4B5]"
-                  style={{
-                    backgroundColor: "var(--bg-panel)",
-                    borderColor: "var(--border-subtle)",
-                    color: "var(--text-primary)",
-                  }}
-                />
-              </div>
-            </div>
-
-            {savedMsg && (
-              <div
-                className="flex items-center gap-2 rounded-xl px-3.5 py-2.5 text-xs font-semibold"
-                style={{ backgroundColor: "#E4F6F3", color: "#1A6B5F" }}
-              >
-                <CheckCircle2 className="h-4 w-4 shrink-0" />
-                {savedMsg}
-              </div>
-            )}
-
-            <div className="flex justify-end pt-1">
-              <button
-                type="submit"
-                className="inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-xs font-bold text-white transition hover:opacity-90 cursor-pointer"
-                style={{ backgroundColor: "#D05151" }}
-              >
-                <Save className="h-3.5 w-3.5" />
-                Simpan Identitas Sekolah
-              </button>
-            </div>
-          </form>
-
-          {/* Live Print Kop Preview */}
-          <div className="surface-card flex flex-col justify-between p-6 lg:col-span-2">
-            <div>
-              <div className="mb-3 flex items-center justify-between">
-                <span className="text-xs font-bold uppercase tracking-wider" style={{ color: "var(--text-muted)" }}>
-                  Pratinjau Kop Dokumen Cetak
-                </span>
-                <span
-                  className="rounded-full px-2.5 py-0.5 text-[10px] font-bold"
-                  style={{ backgroundColor: "#E1F5F5", color: "#1E4358" }}
-                >
-                  PDF / DOCX / Kartu QR
-                </span>
-              </div>
-
-              <div
-                className="rounded-xl border p-5"
-                style={{ backgroundColor: "var(--bg-panel)", borderColor: "var(--border-subtle)" }}
-              >
-                <div className="flex items-center gap-3.5 border-b-2 pb-3.5" style={{ borderColor: "#112840" }}>
+            {/* Action Row: Status + Reset + Simpan */}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="min-h-[20px]">
+                {savedMsg && (
                   <div
-                    className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border text-xs font-extrabold"
+                    className={`${savedMsg.type === "ok" ? "tint-emerald" : "tint-coral"} inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold`}
+                  >
+                    {savedMsg.type === "ok" && <CheckCircle2 className="h-4 w-4 shrink-0" />}
+                    {savedMsg.text}
+                  </div>
+                )}
+              </div>
+
+              <div className="flex items-center gap-2.5">
+                {hasChanges && !busy && (
+                  <button
+                    type="button"
+                    onClick={handleResetForm}
+                    className="inline-flex items-center gap-1.5 rounded-full border px-4 py-2.5 text-xs font-bold transition hover:opacity-80 cursor-pointer"
                     style={{
-                      backgroundColor: "#E1F5F5",
+                      backgroundColor: "var(--bg-card)",
                       borderColor: "var(--border-subtle)",
-                      color: "#112840",
+                      color: "var(--text-secondary)",
                     }}
                   >
-                    {logoUrl ? (
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    Batal
+                  </button>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={!hasChanges || busy}
+                  className={`inline-flex items-center gap-2 rounded-full px-6 py-2.5 text-xs font-extrabold transition-colors duration-200 ${
+                    hasChanges && !busy
+                      ? "text-white shadow-sm hover:opacity-90 cursor-pointer"
+                      : "border cursor-not-allowed"
+                  }`}
+                  style={
+                    hasChanges && !busy
+                      ? { backgroundColor: "#D05151" }
+                      : {
+                          backgroundColor: "var(--bg-soft)",
+                          borderColor: "var(--border-subtle)",
+                          color: "var(--text-muted)",
+                        }
+                  }
+                >
+                  <Save className="h-4 w-4" />
+                  {busy ? "Menyimpan..." : "Simpan Perubahan"}
+                  <ChevronRight className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Kolom Kanan: Pratinjau Dokumen Cetak */}
+          <aside className="surface-card overflow-hidden lg:col-span-5">
+            <div
+              className="flex items-center justify-between border-b px-5 py-3.5"
+              style={{ backgroundColor: "var(--bg-soft)", borderColor: "var(--border-subtle)" }}
+            >
+              <div className="flex items-center gap-2 text-xs font-extrabold" style={{ color: "var(--text-primary)" }}>
+                <FileText className="h-4 w-4 text-[#81B4B5]" />
+                Pratinjau Kop Cetak
+              </div>
+              <span className="tint-teal rounded-full px-2.5 py-0.5 text-[10px] font-bold">
+                PDF / DOCX
+              </span>
+            </div>
+
+            <div className="p-5 space-y-4">
+              {/* Mock Kop Dokumen */}
+              <div
+                className="rounded-xl border p-4"
+                style={{ backgroundColor: "var(--bg-panel)", borderColor: "var(--border-subtle)" }}
+              >
+                <div
+                  className="flex items-center gap-3 border-b-2 pb-3"
+                  style={{ borderColor: "var(--text-primary)" }}
+                >
+                  <div
+                    className="tint-teal flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border text-[10px] font-extrabold"
+                    style={{ borderColor: "var(--border-subtle)" }}
+                  >
+                    {logoUrl.trim() ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img src={logoUrl} alt="Logo Sekolah" className="h-full w-full object-cover" />
                     ) : (
@@ -333,45 +485,118 @@ export default function SettingPage() {
                     )}
                   </div>
                   <div className="min-w-0">
-                    <div className="truncate text-sm font-extrabold uppercase tracking-wide" style={{ color: "var(--text-primary)" }}>
+                    <div
+                      className="truncate text-sm font-extrabold uppercase tracking-wide"
+                      style={{ color: "var(--text-primary)" }}
+                    >
                       {schoolName || "Nama Sekolah"}
                     </div>
-                    <div className="mt-0.5 text-[11px]" style={{ color: "var(--text-muted)" }}>
+                    <div className="mt-0.5 text-[11px] leading-snug" style={{ color: "var(--text-muted)" }}>
                       {address || "Alamat sekolah belum diisi"}
-                    </div>
-                    <div className="mt-1 inline-block rounded bg-[#112840] px-2 py-0.5 text-[10px] font-bold text-white">
-                      Tahun Pelajaran {academicYear || "2026/2027"}
                     </div>
                   </div>
                 </div>
-                <div className="mt-3 text-[11px]" style={{ color: "var(--text-muted)" }}>
-                  Kop ini akan tampil di bagian atas Jadwal Ujian, Jadwal Mengawas, Kartu Peserta QR, dan Laporan PDF.
+
+                <div className="mt-3 flex items-center justify-between text-[11px]">
+                  <span className="font-bold" style={{ color: "var(--text-secondary)" }}>
+                    Tahun Pelajaran
+                  </span>
+                  <span className="tint-emerald rounded-full px-2.5 py-0.5 font-extrabold tabular-nums">
+                    {academicYear || "2026/2027"}
+                  </span>
+                </div>
+              </div>
+
+              {/* Meta Terakhir Diperbarui */}
+              <div
+                className="flex items-center gap-3 rounded-xl border p-3.5 text-xs"
+                style={{ backgroundColor: "var(--bg-soft)", borderColor: "var(--border-subtle)" }}
+              >
+                <div className="tint-teal flex h-8 w-8 shrink-0 items-center justify-center rounded-lg">
+                  <Clock className="h-4 w-4" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>
+                    Terakhir diperbarui
+                  </div>
+                  <div className="truncate font-bold" style={{ color: "var(--text-primary)" }}>
+                    {formatDateTimeId(orig.updated_at)}
+                  </div>
                 </div>
               </div>
             </div>
-
-            <div
-              className="mt-4 rounded-xl p-3.5 text-xs"
-              style={{ backgroundColor: "var(--bg-soft)", color: "var(--text-secondary)" }}
-            >
-              Terakhir diperbarui:{" "}
-              <strong>{new Date(workspace.schoolSettings.updated_at).toLocaleString("id-ID")}</strong>
-            </div>
-          </div>
-        </div>
+          </aside>
+        </form>
       )}
 
-      {/* F-105 RIWAYAT AKTIVITAS (READ-ONLY) */}
+      {/* TAB 2: RIWAYAT AKTIVITAS */}
       {tab === "riwayat" && (
         <div className="space-y-4">
+          {/* Mini KPI Summary Cards */}
+          <div className="grid gap-4 sm:grid-cols-3">
+            <div className="kpi-card kpi-navy flex items-center justify-between gap-3 p-4">
+              <div>
+                <div className="text-[11px] font-semibold text-white/80">Total Aktivitas</div>
+                <div className="mt-1 text-2xl font-extrabold tabular-nums text-white">
+                  {workspace.activityLogs.length}
+                </div>
+              </div>
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/15 text-white">
+                <History className="h-5 w-5" />
+              </div>
+            </div>
+            <div className="kpi-card kpi-teal flex items-center justify-between gap-3 p-4">
+              <div>
+                <div className="text-[11px] font-semibold text-white/80">Pelaku Tercatat</div>
+                <div className="mt-1 text-2xl font-extrabold tabular-nums text-white">
+                  {actors.length}
+                </div>
+              </div>
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/15 text-white">
+                <Users className="h-5 w-5" />
+              </div>
+            </div>
+            <div className="kpi-card kpi-amber flex items-center justify-between gap-3 p-4">
+              <div>
+                <div className="text-[11px] font-semibold text-white/80">Jenis Aksi</div>
+                <div className="mt-1 text-2xl font-extrabold tabular-nums text-white">
+                  {actionTypes.length}
+                </div>
+              </div>
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/15 text-white">
+                <Zap className="h-5 w-5" />
+              </div>
+            </div>
+          </div>
+
+          {/* Search & Filter Bar */}
           <div className="surface-card flex flex-wrap items-center justify-between gap-3 p-4">
-            <div className="flex flex-wrap items-center gap-2.5">
+            <div className="flex flex-1 flex-wrap items-center gap-2.5">
+              <div className="relative flex min-w-[200px] flex-1 max-w-xs items-center">
+                <Search
+                  className="pointer-events-none absolute left-3 h-3.5 w-3.5"
+                  style={{ color: "var(--text-muted)" }}
+                />
+                <input
+                  type="text"
+                  value={logSearch}
+                  onChange={(e) => setLogSearch(e.target.value)}
+                  placeholder="Cari detail, pelaku, atau aksi..."
+                  aria-label="Cari riwayat aktivitas"
+                  className="w-full rounded-xl border py-2 pl-9 pr-3 text-xs outline-none focus:ring-2 focus:ring-[#81B4B5]"
+                  style={{
+                    backgroundColor: "var(--bg-panel)",
+                    borderColor: "var(--border-subtle)",
+                    color: "var(--text-primary)",
+                  }}
+                />
+              </div>
               <input
                 type="date"
                 value={dateFilter}
                 onChange={(e) => setDateFilter(e.target.value)}
                 aria-label="Filter tanggal"
-                className="rounded-xl border px-3 py-2 text-xs"
+                className="rounded-xl border px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-[#81B4B5]"
                 style={{
                   backgroundColor: "var(--bg-panel)",
                   borderColor: "var(--border-subtle)",
@@ -382,7 +607,7 @@ export default function SettingPage() {
                 value={actorFilter}
                 onChange={(e) => setActorFilter(e.target.value)}
                 aria-label="Filter pelaku"
-                className="rounded-xl border px-3 py-2 text-xs"
+                className="rounded-xl border px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-[#81B4B5]"
                 style={{
                   backgroundColor: "var(--bg-panel)",
                   borderColor: "var(--border-subtle)",
@@ -400,7 +625,7 @@ export default function SettingPage() {
                 value={actionFilter}
                 onChange={(e) => setActionFilter(e.target.value)}
                 aria-label="Filter jenis aksi"
-                className="rounded-xl border px-3 py-2 text-xs"
+                className="rounded-xl border px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-[#81B4B5]"
                 style={{
                   backgroundColor: "var(--bg-panel)",
                   borderColor: "var(--border-subtle)",
@@ -421,42 +646,42 @@ export default function SettingPage() {
                     setDateFilter("");
                     setActorFilter("all");
                     setActionFilter("all");
+                    setLogSearch("");
                   }}
-                  className="inline-flex items-center gap-1 rounded-xl border px-3 py-2 text-xs font-semibold cursor-pointer"
-                  style={{ borderColor: "var(--border-subtle)", color: "var(--text-secondary)" }}
+                  className="inline-flex items-center gap-1 rounded-xl border px-3 py-2 text-xs font-semibold cursor-pointer hover:opacity-80"
+                  style={{
+                    backgroundColor: "var(--bg-panel)",
+                    borderColor: "var(--border-subtle)",
+                    color: "var(--text-secondary)",
+                  }}
                 >
                   <RotateCcw className="h-3 w-3" />
-                  Reset Filter
+                  Reset
                 </button>
               )}
             </div>
 
-            <span className="text-[11px] font-semibold" style={{ color: "var(--text-muted)" }}>
+            <span className="tint-teal rounded-full px-2.5 py-1 text-[11px] font-bold tabular-nums whitespace-nowrap">
               {filteredLogs.length} aktivitas
             </span>
           </div>
 
+          {/* Scrollable Activity Table with Sticky Colored Header */}
           <div className="surface-card overflow-hidden">
-            <div className="overflow-x-auto">
+            <div className="max-h-[60vh] overflow-auto">
               <table className="w-full border-collapse text-left text-xs">
-                <thead>
-                  <tr
-                    style={{
-                      backgroundColor: "var(--bg-soft)",
-                      borderBottom: "1px solid var(--border-subtle)",
-                      color: "var(--text-secondary)",
-                    }}
-                  >
-                    <th scope="col" className="px-4 py-3 text-[11px] font-bold uppercase tracking-wider">
+                <thead className="sticky top-0 z-10">
+                  <tr className="thead-nilai">
+                    <th scope="col" className="px-4 py-3.5 text-[11px] font-bold uppercase tracking-wider whitespace-nowrap">
                       Waktu
                     </th>
-                    <th scope="col" className="px-4 py-3 text-[11px] font-bold uppercase tracking-wider">
+                    <th scope="col" className="px-4 py-3.5 text-[11px] font-bold uppercase tracking-wider whitespace-nowrap">
                       Pelaku
                     </th>
-                    <th scope="col" className="px-4 py-3 text-[11px] font-bold uppercase tracking-wider">
+                    <th scope="col" className="px-4 py-3.5 text-[11px] font-bold uppercase tracking-wider whitespace-nowrap">
                       Aksi
                     </th>
-                    <th scope="col" className="px-4 py-3 text-[11px] font-bold uppercase tracking-wider">
+                    <th scope="col" className="px-4 py-3.5 text-[11px] font-bold uppercase tracking-wider">
                       Detail
                     </th>
                   </tr>
@@ -464,39 +689,52 @@ export default function SettingPage() {
                 <tbody>
                   {filteredLogs.length === 0 ? (
                     <tr>
-                      <td colSpan={4} className="px-4 py-10 text-center text-sm" style={{ color: "var(--text-muted)" }}>
+                      <td
+                        colSpan={4}
+                        className="px-4 py-12 text-center text-sm"
+                        style={{ color: "var(--text-muted)" }}
+                      >
                         Tidak ada riwayat aktivitas yang cocok.
                       </td>
                     </tr>
                   ) : (
-                    filteredLogs.map((log) => {
-                      const badge = getActionBadgeStyle(log.action_type);
-                      return (
-                        <tr
-                          key={log.id}
-                          className="border-t transition-colors hover:bg-black/[0.02]"
-                          style={{ borderColor: "var(--divider)" }}
+                    filteredLogs.map((log) => (
+                      <tr
+                        key={log.id}
+                        className="border-t transition-colors hover:bg-black/[0.02]"
+                        style={{ borderColor: "var(--divider)" }}
+                      >
+                        <td
+                          className="whitespace-nowrap px-4 py-3.5 tabular-nums"
+                          style={{ color: "var(--text-muted)" }}
                         >
-                          <td className="whitespace-nowrap px-4 py-3.5" style={{ color: "var(--text-muted)" }}>
-                            {new Date(log.occurred_at).toLocaleString("id-ID")}
-                          </td>
-                          <td className="px-4 py-3.5 font-bold" style={{ color: "var(--text-primary)" }}>
-                            {log.actor_name}
-                          </td>
-                          <td className="px-4 py-3.5">
-                            <span
-                              className="inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-bold"
-                              style={{ backgroundColor: badge.bg, color: badge.text }}
-                            >
-                              {log.action_type}
+                          <div className="inline-flex items-center gap-1.5">
+                            <Clock className="h-3.5 w-3.5 shrink-0 opacity-60" />
+                            {formatDateTimeId(log.occurred_at)}
+                          </div>
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3.5">
+                          <div className="inline-flex items-center gap-2.5">
+                            <span className="tint-teal flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[10px] font-extrabold">
+                              {getInitials(log.actor_name)}
                             </span>
-                          </td>
-                          <td className="px-4 py-3.5" style={{ color: "var(--text-secondary)" }}>
-                            {log.detail}
-                          </td>
-                        </tr>
-                      );
-                    })
+                            <span className="font-bold" style={{ color: "var(--text-primary)" }}>
+                              {log.actor_name}
+                            </span>
+                          </div>
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3.5">
+                          <span
+                            className={`${getActionTint(log.action_type)} inline-flex whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-bold`}
+                          >
+                            {log.action_type}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3.5 leading-relaxed" style={{ color: "var(--text-secondary)" }}>
+                          {log.detail}
+                        </td>
+                      </tr>
+                    ))
                   )}
                 </tbody>
               </table>

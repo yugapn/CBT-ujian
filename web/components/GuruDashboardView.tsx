@@ -82,7 +82,7 @@ export function GuruDashboardView() {
   return (
     <div className="flex flex-col gap-6">
       {/* 1. Strip Kategori */}
-      <section className="flex items-center gap-3 overflow-x-auto no-scrollbar pb-1">
+      <section className="flex items-center gap-3 overflow-x-auto no-scrollbar pt-2 pb-2">
         {GURU_CATEGORIES.map((cat) => {
           const isActive = activeCategory === cat.id;
           return (
