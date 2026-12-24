@@ -108,9 +108,11 @@ export function AdminSidebar({
           style={{ height: isCollapsed ? 86 : 44 }}
         >
           <div
-            className="absolute top-0 left-0 flex items-center gap-3 min-w-0 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+            className="absolute top-0 flex items-center min-w-0 transition-[left,transform,gap] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
             style={{
-              transform: isCollapsed ? "translateX(4px)" : "translateX(0px)",
+              left: isCollapsed ? "50%" : "0px",
+              transform: isCollapsed ? "translateX(-50%)" : "translateX(0px)",
+              gap: isCollapsed ? 0 : 12,
             }}
           >
             <div
@@ -156,11 +158,11 @@ export function AdminSidebar({
                   ? "Buka Sidebar"
                   : "Ciutkan Sidebar"
             }
-            className="absolute right-0 top-0 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#CFE8E9] hover:bg-white/10 hover:text-white cursor-pointer transition-[transform,background-color,color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+            className="absolute flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#CFE8E9] hover:bg-white/10 hover:text-white cursor-pointer transition-[left,top,right,transform,background-color,color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
             style={{
-              transform: isCollapsed
-                ? "translate(-8px, 50px)"
-                : "translate(0px, 4px)",
+              top: isCollapsed ? 50 : 4,
+              left: isCollapsed ? "50%" : "calc(100% - 32px)",
+              transform: isCollapsed ? "translateX(-50%)" : "translateX(0px)",
             }}
           >
             {isCollapsed ? (

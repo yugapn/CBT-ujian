@@ -12,6 +12,7 @@ import {
   FileSpreadsheet,
   Lock,
   RotateCcw,
+  Search,
   ShieldAlert,
   UserCheck,
   Users,
@@ -38,6 +39,7 @@ export default function LaporanPage() {
   const [sessionFilter, setSessionFilter] = useState<string>("all");
   const [roomFilter, setRoomFilter] = useState<string>("all");
   const [attendanceFilter, setAttendanceFilter] = useState<"all" | "hadir" | "tidak_hadir">("all");
+  const [attendanceSearch, setAttendanceSearch] = useState<string>("");
   const [detailGroupKey, setDetailGroupKey] = useState<string | null>(null);
   const [detailSearch, setDetailSearch] = useState<string>("");
 
@@ -158,8 +160,12 @@ export default function LaporanPage() {
     if (attendanceFilter === "hadir" && !isHadir) return false;
     if (attendanceFilter === "tidak_hadir" && isHadir) return false;
     const st = workspace.students.find((s) => s.id === a.student_id);
-    const q = searchQuery.trim().toLowerCase();
-    return !q || (st?.full_name.toLowerCase().includes(q) ?? false);
+    const q = (attendanceSearch || searchQuery).trim().toLowerCase();
+    return (
+      !q ||
+      (st?.full_name.toLowerCase().includes(q) ?? false) ||
+      (st?.nis.toLowerCase().includes(q) ?? false)
+    );
   });
 
   // Group violations per student + subject
@@ -194,7 +200,10 @@ export default function LaporanPage() {
   ];
 
   const hasAttendanceFilters =
-    sessionFilter !== "all" || roomFilter !== "all" || attendanceFilter !== "all";
+    sessionFilter !== "all" ||
+    roomFilter !== "all" ||
+    attendanceFilter !== "all" ||
+    attendanceSearch.trim().length > 0;
 
   return (
     <div className="flex flex-col gap-5">
@@ -248,6 +257,7 @@ export default function LaporanPage() {
               setSessionFilter("all");
               setRoomFilter("all");
               setAttendanceFilter("all");
+              setAttendanceSearch("");
               setDetailGroupKey(null);
             }}
             aria-label="Pilih ujian"
@@ -323,7 +333,7 @@ export default function LaporanPage() {
               {
                 label: "Total Peserta Terdaftar",
                 value: `${totalPeserta}`,
-                sub: `${bundle.sessions.length} sesi ujian`,
+                sub: `${new Set(bundle.roomAssignments.map((r) => r.room_id)).size} ruangan aktif`,
                 icon: <Users className="h-5 w-5" />,
                 bgClass: "kpi-navy",
               },
@@ -607,25 +617,26 @@ export default function LaporanPage() {
       {tab === "kehadiran" && (
         <div className="space-y-4">
           <div className="surface-card flex flex-wrap items-center justify-between gap-3 p-4">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <select
-                value={sessionFilter}
-                onChange={(e) => setSessionFilter(e.target.value)}
-                aria-label="Filter sesi"
-                className="rounded-xl border px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-[#81B4B5]"
-                style={{
-                  backgroundColor: "var(--bg-panel)",
-                  borderColor: "var(--border-subtle)",
-                  color: "var(--text-primary)",
-                }}
-              >
-                <option value="all">Semua Sesi</option>
-                {bundle.sessions.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                  </option>
-                ))}
-              </select>
+            <div className="flex flex-1 flex-wrap items-center gap-2.5">
+              <div className="relative flex min-w-[200px] flex-1 max-w-xs items-center">
+                <Search
+                  className="pointer-events-none absolute left-3 h-3.5 w-3.5"
+                  style={{ color: "var(--text-muted)" }}
+                />
+                <input
+                  type="text"
+                  value={attendanceSearch}
+                  onChange={(e) => setAttendanceSearch(e.target.value)}
+                  placeholder="Cari nama siswa..."
+                  aria-label="Cari kehadiran siswa"
+                  className="w-full rounded-xl border py-2 pl-9 pr-3 text-xs outline-none focus:ring-2 focus:ring-[#81B4B5]"
+                  style={{
+                    backgroundColor: "var(--bg-panel)",
+                    borderColor: "var(--border-subtle)",
+                    color: "var(--text-primary)",
+                  }}
+                />
+              </div>
               <select
                 value={roomFilter}
                 onChange={(e) => setRoomFilter(e.target.value)}
@@ -668,6 +679,7 @@ export default function LaporanPage() {
                     setSessionFilter("all");
                     setRoomFilter("all");
                     setAttendanceFilter("all");
+                    setAttendanceSearch("");
                   }}
                   className="inline-flex items-center gap-1 rounded-xl border px-3 py-2 text-xs font-semibold cursor-pointer"
                   style={{

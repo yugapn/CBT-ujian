@@ -74,9 +74,9 @@ export default function GuruProfilePage() {
       if (sessionData.session) {
         if (trimmedName !== account.name) {
           const { error } = await supabase
-            .from("profiles")
-            .update({ full_name: trimmedName, updated_at: new Date().toISOString() })
-            .eq("id", sessionData.session.user.id);
+            .from("guru")
+            .update({ nama: trimmedName })
+            .eq("akun_id", sessionData.session.user.id);
           if (error) {
             setStatusMsg({ type: "err", text: error.message });
             return;

@@ -7,6 +7,7 @@ import {
   appendActivityLog,
   fetchWorkspaceData,
   saveLocalWorkspace,
+  syncExamBundleToSupabase,
   type CbtWorkspaceData,
 } from "@/lib/supabase/cbt-service";
 import type { ExamBundle } from "@/lib/types/cbt";
@@ -75,6 +76,7 @@ export default function ExamWizardPage({
       saveLocalWorkspace(next);
     }
     setWorkspace(next);
+    void syncExamBundleToSupabase(next, updated);
   };
 
   return (

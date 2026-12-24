@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Building2,
   CalendarDays,
@@ -11,9 +11,13 @@ import {
   History,
   Image as ImageIcon,
   MapPin,
+  PenLine,
   RotateCcw,
   Save,
   Search,
+  Trash2,
+  Upload,
+  UserCheck,
   Users,
   Zap,
 } from "lucide-react";
@@ -70,8 +74,69 @@ export default function SettingPage() {
   const [address, setAddress] = useState("");
   const [academicYear, setAcademicYear] = useState("");
   const [logoUrl, setLogoUrl] = useState<string>("");
+  const [city, setCity] = useState("");
+  const [principalName, setPrincipalName] = useState("");
+  const [principalNip, setPrincipalNip] = useState("");
+  const [principalSignatureUrl, setPrincipalSignatureUrl] = useState<string>("");
   const [savedMsg, setSavedMsg] = useState<{ type: "ok" | "err"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const logoInputRef = useRef<HTMLInputElement | null>(null);
+  const signatureInputRef = useRef<HTMLInputElement | null>(null);
+
+  const MAX_IMAGE_BYTES = 2 * 1024 * 1024; // 2 MB
+
+  const handleImageFile = (
+    e: React.ChangeEvent<HTMLInputElement>,
+    onResult: (dataUrl: string) => void,
+    label: string
+  ) => {
+    const input = e.currentTarget;
+    const file = input.files?.[0];
+    if (!file) return;
+
+    const extOk = /\.(png|jpe?g|webp|svg|gif)$/i.test(file.name);
+    if (!file.type.startsWith("image/") && !extOk) {
+      input.value = "";
+      setSavedMsg({
+        type: "err",
+        text: `File ${label} (${file.name}) harus berupa gambar (PNG, JPG, WebP, atau SVG).`,
+      });
+      return;
+    }
+    if (file.size > MAX_IMAGE_BYTES) {
+      const sizeKb = (file.size / 1024).toFixed(1);
+      input.value = "";
+      setSavedMsg({
+        type: "err",
+        text: `Ukuran file ${label} (${sizeKb} KB) melebihi batas maksimal 2 MB.`,
+      });
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        onResult(reader.result);
+        setSavedMsg({
+          type: "ok",
+          text: `File ${label} (${file.name}, ${(file.size / 1024).toFixed(1)} KB) berhasil dimuat. Klik "Simpan Perubahan".`,
+        });
+      }
+    };
+    reader.onerror = () => {
+      setSavedMsg({ type: "err", text: `Gagal membaca file ${label}.` });
+    };
+    reader.onloadend = () => {
+      input.value = "";
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleLogoFileChange = (e: React.ChangeEvent<HTMLInputElement>) =>
+    handleImageFile(e, setLogoUrl, "logo");
+
+  const handleSignatureFileChange = (e: React.ChangeEvent<HTMLInputElement>) =>
+    handleImageFile(e, setPrincipalSignatureUrl, "tanda tangan");
 
   // Filters Riwayat Aktivitas
   const [dateFilter, setDateFilter] = useState("");
@@ -86,6 +151,10 @@ export default function SettingPage() {
       setAddress(data.schoolSettings.address);
       setAcademicYear(data.schoolSettings.academic_year);
       setLogoUrl(data.schoolSettings.logo_url ?? "");
+      setCity(data.schoolSettings.city ?? "");
+      setPrincipalName(data.schoolSettings.principal_name ?? "");
+      setPrincipalNip(data.schoolSettings.principal_nip ?? "");
+      setPrincipalSignatureUrl(data.schoolSettings.principal_signature_url ?? "");
     });
   }, []);
 
@@ -130,13 +199,21 @@ export default function SettingPage() {
     schoolName.trim() !== orig.school_name ||
     academicYear.trim() !== orig.academic_year ||
     address.trim() !== orig.address ||
-    (logoUrl.trim() || "") !== (orig.logo_url ?? "");
+    (logoUrl.trim() || "") !== (orig.logo_url ?? "") ||
+    city.trim() !== (orig.city ?? "") ||
+    principalName.trim() !== (orig.principal_name ?? "") ||
+    principalNip.trim() !== (orig.principal_nip ?? "") ||
+    (principalSignatureUrl.trim() || "") !== (orig.principal_signature_url ?? "");
 
   const handleResetForm = () => {
     setSchoolName(orig.school_name);
     setAddress(orig.address);
     setAcademicYear(orig.academic_year);
     setLogoUrl(orig.logo_url ?? "");
+    setCity(orig.city ?? "");
+    setPrincipalName(orig.principal_name ?? "");
+    setPrincipalNip(orig.principal_nip ?? "");
+    setPrincipalSignatureUrl(orig.principal_signature_url ?? "");
     setSavedMsg(null);
   };
 
@@ -160,19 +237,26 @@ export default function SettingPage() {
         address: address.trim(),
         academic_year: trimmedYear,
         logo_url: logoUrl.trim() || null,
+        city: city.trim(),
+        principal_name: principalName.trim(),
+        principal_nip: principalNip.trim(),
+        principal_signature_url: principalSignatureUrl.trim() || null,
         updated_at: new Date().toISOString(),
       };
 
       if (workspace.source === "supabase") {
         const supabase = createClient();
         const { error } = await supabase
-          .from("school_settings")
+          .from("sekolah")
           .update({
-            school_name: updatedSettings.school_name,
-            address: updatedSettings.address,
-            academic_year: updatedSettings.academic_year,
+            nama: updatedSettings.school_name,
+            alamat: updatedSettings.address,
+            tahun_pelajaran: updatedSettings.academic_year,
             logo_url: updatedSettings.logo_url,
-            updated_at: updatedSettings.updated_at,
+            kota: updatedSettings.city || null,
+            nama_kepsek: updatedSettings.principal_name || null,
+            nip_kepsek: updatedSettings.principal_nip || null,
+            ttd_kepsek_url: updatedSettings.principal_signature_url,
           })
           .eq("id", updatedSettings.id);
         if (error) {
@@ -185,7 +269,7 @@ export default function SettingPage() {
         { ...workspace, schoolSettings: updatedSettings },
         "Perubahan Setting",
         `Memperbarui Identitas Sekolah (${updatedSettings.school_name}, TP ${updatedSettings.academic_year})`,
-        "school_settings",
+        "sekolah",
         updatedSettings.id
       );
       setWorkspace(next);
@@ -304,7 +388,7 @@ export default function SettingPage() {
                     </div>
                   </div>
 
-                  <div>
+                  <div className="sm:col-span-2">
                     <label
                       htmlFor="setting-academic-year"
                       className="mb-1.5 block text-xs font-semibold"
@@ -333,32 +417,74 @@ export default function SettingPage() {
                     </div>
                   </div>
 
-                  <div>
+                  <div className="sm:col-span-2">
                     <label
                       htmlFor="setting-logo-url"
                       className="mb-1.5 block text-xs font-semibold"
                       style={{ color: "var(--text-secondary)" }}
                     >
-                      URL Logo Sekolah (Opsional)
+                      Logo Sekolah (URL atau Upload, Opsional)
                     </label>
-                    <div className="relative flex items-center">
-                      <span className="tint-amber pointer-events-none absolute left-2 flex h-7 w-7 items-center justify-center rounded-lg">
-                        <ImageIcon className="h-3.5 w-3.5" />
-                      </span>
+                    <div className="flex items-stretch gap-2">
+                      <div className="relative flex min-w-0 flex-1 items-center">
+                        <span className="tint-amber pointer-events-none absolute left-2 flex h-7 w-7 items-center justify-center rounded-lg">
+                          <ImageIcon className="h-3.5 w-3.5" />
+                        </span>
+                        <input
+                          id="setting-logo-url"
+                          type="text"
+                          value={logoUrl.startsWith("data:") ? "" : logoUrl}
+                          onChange={(e) => setLogoUrl(e.target.value)}
+                          placeholder={
+                            logoUrl.startsWith("data:")
+                              ? "Logo dari file upload aktif"
+                              : "https://.../logo.png"
+                          }
+                          className="w-full rounded-xl border py-2.5 pl-11 pr-3.5 text-sm outline-none transition focus:ring-2 focus:ring-[#81B4B5]"
+                          style={{
+                            backgroundColor: "var(--bg-panel)",
+                            borderColor: "var(--border-subtle)",
+                            color: "var(--text-primary)",
+                          }}
+                        />
+                      </div>
+
                       <input
-                        id="setting-logo-url"
-                        type="text"
-                        value={logoUrl}
-                        onChange={(e) => setLogoUrl(e.target.value)}
-                        placeholder="https://.../logo.png"
-                        className="w-full rounded-xl border py-2.5 pl-11 pr-3.5 text-sm outline-none transition focus:ring-2 focus:ring-[#81B4B5]"
+                        ref={logoInputRef}
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                        onChange={handleLogoFileChange}
+                        className="hidden"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => logoInputRef.current?.click()}
+                        className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border px-4 text-xs font-bold transition hover:opacity-80 cursor-pointer"
                         style={{
                           backgroundColor: "var(--bg-panel)",
                           borderColor: "var(--border-subtle)",
                           color: "var(--text-primary)",
                         }}
-                      />
+                      >
+                        <Upload className="h-3.5 w-3.5 text-[#81B4B5]" />
+                        Upload Logo
+                      </button>
+
+                      {logoUrl.trim() && (
+                        <button
+                          type="button"
+                          onClick={() => setLogoUrl("")}
+                          aria-label="Hapus logo sekolah"
+                          className="tint-coral inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl px-3 text-xs font-bold transition hover:opacity-80 cursor-pointer"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          Hapus
+                        </button>
+                      )}
                     </div>
+                    <p className="mt-1.5 text-[11px]" style={{ color: "var(--text-muted)" }}>
+                      PNG, JPG, WebP, atau SVG (maks. 2 MB).
+                    </p>
                   </div>
 
                   <div className="sm:col-span-2">
@@ -387,6 +513,169 @@ export default function SettingPage() {
                         }}
                       />
                     </div>
+                  </div>
+                </div>
+
+                {/* Kepala Sekolah & Tanda Tangan (dipakai pada Kartu Ujian & Dokumen Resmi) */}
+                <div className="my-6 border-t" style={{ borderColor: "var(--divider)" }} />
+
+                <div className="mb-4 flex items-center gap-3">
+                  <div className="tint-emerald flex h-10 w-10 items-center justify-center rounded-2xl">
+                    <PenLine className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <h2 className="text-sm font-extrabold" style={{ color: "var(--text-primary)" }}>
+                      Kepala Sekolah &amp; Tanda Tangan
+                    </h2>
+                    <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
+                      Tampil otomatis di sudut kanan bawah Kartu Ujian PDF. Disimpan lokal di browser.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="sm:col-span-2">
+                    <label
+                      htmlFor="setting-principal-name"
+                      className="mb-1.5 block text-xs font-semibold"
+                      style={{ color: "var(--text-secondary)" }}
+                    >
+                      Nama Kepala Sekolah
+                    </label>
+                    <div className="relative flex items-center">
+                      <span className="tint-emerald pointer-events-none absolute left-2 flex h-7 w-7 items-center justify-center rounded-lg">
+                        <UserCheck className="h-3.5 w-3.5" />
+                      </span>
+                      <input
+                        id="setting-principal-name"
+                        type="text"
+                        value={principalName}
+                        onChange={(e) => setPrincipalName(e.target.value)}
+                        placeholder="Drs. H. Ahmad Suryadi, M.Pd."
+                        className="w-full rounded-xl border py-2.5 pl-11 pr-3.5 text-sm font-medium outline-none transition focus:ring-2 focus:ring-[#81B4B5]"
+                        style={{
+                          backgroundColor: "var(--bg-panel)",
+                          borderColor: "var(--border-subtle)",
+                          color: "var(--text-primary)",
+                        }}
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="setting-principal-nip"
+                      className="mb-1.5 block text-xs font-semibold"
+                      style={{ color: "var(--text-secondary)" }}
+                    >
+                      NIP Kepala Sekolah (Opsional)
+                    </label>
+                    <input
+                      id="setting-principal-nip"
+                      type="text"
+                      value={principalNip}
+                      onChange={(e) => setPrincipalNip(e.target.value)}
+                      placeholder="19681231 199512 1 001"
+                      className="w-full rounded-xl border px-3.5 py-2.5 text-sm outline-none transition focus:ring-2 focus:ring-[#81B4B5]"
+                      style={{
+                        backgroundColor: "var(--bg-panel)",
+                        borderColor: "var(--border-subtle)",
+                        color: "var(--text-primary)",
+                      }}
+                    />
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="setting-city"
+                      className="mb-1.5 block text-xs font-semibold"
+                      style={{ color: "var(--text-secondary)" }}
+                    >
+                      Kota (Tanggal TTD)
+                    </label>
+                    <input
+                      id="setting-city"
+                      type="text"
+                      value={city}
+                      onChange={(e) => setCity(e.target.value)}
+                      placeholder="Bandung"
+                      className="w-full rounded-xl border px-3.5 py-2.5 text-sm outline-none transition focus:ring-2 focus:ring-[#81B4B5]"
+                      style={{
+                        backgroundColor: "var(--bg-panel)",
+                        borderColor: "var(--border-subtle)",
+                        color: "var(--text-primary)",
+                      }}
+                    />
+                  </div>
+
+                  <div className="sm:col-span-2">
+                    <label
+                      htmlFor="setting-signature-url"
+                      className="mb-1.5 block text-xs font-semibold"
+                      style={{ color: "var(--text-secondary)" }}
+                    >
+                      Tanda Tangan Kepala Sekolah (Upload PNG Transparan / URL)
+                    </label>
+                    <div className="flex items-stretch gap-2">
+                      <div className="relative flex min-w-0 flex-1 items-center">
+                        <span className="tint-teal pointer-events-none absolute left-2 flex h-7 w-7 items-center justify-center rounded-lg">
+                          <PenLine className="h-3.5 w-3.5" />
+                        </span>
+                        <input
+                          id="setting-signature-url"
+                          type="text"
+                          value={principalSignatureUrl.startsWith("data:") ? "" : principalSignatureUrl}
+                          onChange={(e) => setPrincipalSignatureUrl(e.target.value)}
+                          placeholder={
+                            principalSignatureUrl.startsWith("data:")
+                              ? "Tanda tangan dari file upload aktif"
+                              : "https://.../ttd-kepsek.png"
+                          }
+                          className="w-full rounded-xl border py-2.5 pl-11 pr-3.5 text-sm outline-none transition focus:ring-2 focus:ring-[#81B4B5]"
+                          style={{
+                            backgroundColor: "var(--bg-panel)",
+                            borderColor: "var(--border-subtle)",
+                            color: "var(--text-primary)",
+                          }}
+                        />
+                      </div>
+
+                      <input
+                        ref={signatureInputRef}
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                        onChange={handleSignatureFileChange}
+                        className="hidden"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => signatureInputRef.current?.click()}
+                        className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border px-4 text-xs font-bold transition hover:opacity-80 cursor-pointer"
+                        style={{
+                          backgroundColor: "var(--bg-panel)",
+                          borderColor: "var(--border-subtle)",
+                          color: "var(--text-primary)",
+                        }}
+                      >
+                        <Upload className="h-3.5 w-3.5 text-[#81B4B5]" />
+                        Upload TTD
+                      </button>
+
+                      {principalSignatureUrl.trim() && (
+                        <button
+                          type="button"
+                          onClick={() => setPrincipalSignatureUrl("")}
+                          aria-label="Hapus tanda tangan"
+                          className="tint-coral inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl px-3 text-xs font-bold transition hover:opacity-80 cursor-pointer"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          Hapus
+                        </button>
+                      )}
+                    </div>
+                    <p className="mt-1.5 text-[11px]" style={{ color: "var(--text-muted)" }}>
+                      Disarankan PNG berlatar transparan (maks. 2 MB).
+                    </p>
                   </div>
                 </div>
               </div>
@@ -505,6 +794,44 @@ export default function SettingPage() {
                     {academicYear || "2026/2027"}
                   </span>
                 </div>
+              </div>
+
+              {/* Pratinjau Blok TTD Kepala Sekolah */}
+              <div
+                className="rounded-xl border bg-white p-4 text-center text-slate-900"
+                style={{ borderColor: "var(--border-subtle)" }}
+              >
+                <div className="text-[11px]">
+                  {city || "Kota"},{" "}
+                  {new Date().toLocaleDateString("id-ID", {
+                    day: "numeric",
+                    month: "long",
+                    year: "numeric",
+                  })}
+                </div>
+                <div className="text-[11px] font-semibold">Kepala Sekolah,</div>
+                <div className="my-2 flex h-12 items-center justify-center">
+                  {principalSignatureUrl.trim() ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={principalSignatureUrl}
+                      alt="Tanda Tangan Kepala Sekolah"
+                      className="max-h-12 max-w-[140px] object-contain"
+                    />
+                  ) : (
+                    <span className="text-[10px] italic text-slate-400">
+                      (TTD belum diunggah)
+                    </span>
+                  )}
+                </div>
+                <div className="text-xs font-extrabold underline">
+                  {principalName || "Nama Kepala Sekolah"}
+                </div>
+                {principalNip.trim() && (
+                  <div className="mt-0.5 text-[10px] text-slate-600 tabular-nums">
+                    NIP. {principalNip}
+                  </div>
+                )}
               </div>
 
               {/* Meta Terakhir Diperbarui */}

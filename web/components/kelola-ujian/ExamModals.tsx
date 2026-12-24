@@ -1,28 +1,38 @@
 "use client";
 
 import { useState } from "react";
-import { Download, Printer, RefreshCw, X } from "lucide-react";
+import { AlertTriangle, Download, Printer, RefreshCw, X } from "lucide-react";
 import {
+  buildScheduleMatrix,
   exportExamCardsPdf,
   exportExamScheduleDocx,
   exportExamSchedulePdf,
   exportProctorScheduleDocx,
   exportProctorSchedulePdf,
+  exportRoomListPerClassDocx,
+  exportRoomListPerClassPdf,
+  SCHEDULE_CLASS_PALETTE,
 } from "@/lib/export-utils";
-import { generateQrToken, uid, type CbtWorkspaceData } from "@/lib/supabase/cbt-service";
+import {
+  detectAllocationIssues,
+  generateQrToken,
+  uid,
+  type CbtWorkspaceData,
+} from "@/lib/supabase/cbt-service";
 import type { ExamBundle } from "@/lib/types/cbt";
 
 interface ModalBaseProps {
   title: string;
+  maxWidthClass?: string;
   onClose: () => void;
   children: React.ReactNode;
 }
 
-function ModalShell({ title, onClose, children }: ModalBaseProps) {
+function ModalShell({ title, maxWidthClass = "max-w-2xl", onClose, children }: ModalBaseProps) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
       <div
-        className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border p-6 shadow-2xl"
+        className={`max-h-[90vh] w-full ${maxWidthClass} overflow-y-auto rounded-2xl border p-6 shadow-2xl`}
         style={{ backgroundColor: "var(--bg-card)", borderColor: "var(--border-subtle)" }}
       >
         <div className="mb-4 flex items-center justify-between">
@@ -55,10 +65,15 @@ export function ExamDetailModal({
 }) {
   const uniqueStudents = new Set(bundle.studentAssignments.map((s) => s.student_id)).size;
   const uniqueRooms = new Set(bundle.roomAssignments.map((r) => r.room_id)).size;
+  const matrix = buildScheduleMatrix(bundle, workspace.classes, workspace.subjects);
 
   return (
-    <ModalShell title={`Detail Ujian — ${bundle.exam.name}`} onClose={onClose}>
-      <div className="space-y-4 text-xs">
+    <ModalShell
+      title={`Detail Ujian — ${bundle.exam.name}`}
+      maxWidthClass="max-w-5xl"
+      onClose={onClose}
+    >
+      <div className="space-y-5 text-xs">
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <div className="rounded-xl border p-3" style={{ borderColor: "var(--border-subtle)" }}>
             <div style={{ color: "var(--text-muted)" }}>Status</div>
@@ -82,31 +97,191 @@ export function ExamDetailModal({
           </div>
         </div>
 
+        {/* Matriks Jadwal Pelaksanaan (tampilan persis seperti jadwal cetak resmi) */}
         <div>
-          <div className="mb-2 font-bold">Daftar Sesi</div>
-          <div className="space-y-2">
-            {bundle.sessions.map((ses) => {
-              const clsNames = ses.class_ids
-                .map((cid) => workspace.classes.find((c) => c.id === cid)?.name)
-                .filter(Boolean)
-                .join(", ");
-              return (
-                <div
-                  key={ses.id}
-                  className="rounded-xl border p-3"
-                  style={{ backgroundColor: "var(--bg-soft)", borderColor: "var(--border-subtle)" }}
-                >
-                  <div className="font-semibold">
-                    {ses.name} — {ses.session_date} ({ses.start_time} - {ses.end_time})
-                  </div>
-                  <div className="mt-0.5" style={{ color: "var(--text-muted)" }}>
-                    Kelas: {clsNames || "Belum dipilih"}
-                  </div>
-                </div>
-              );
-            })}
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <div className="text-sm font-extrabold" style={{ color: "var(--text-primary)" }}>
+              Jadwal Pelaksanaan (Pratinjau Cetak)
+            </div>
+            <span className="text-[11px]" style={{ color: "var(--text-muted)" }}>
+              Tahun Pelajaran {workspace.schoolSettings.academic_year}
+            </span>
+          </div>
+
+          {matrix.rows.length === 0 ? (
+            <div
+              className="rounded-xl border border-dashed p-5 text-center text-xs"
+              style={{ borderColor: "var(--border-subtle)", color: "var(--text-muted)" }}
+            >
+              Belum ada jadwal mapel yang diisi pada ujian ini.
+            </div>
+          ) : (
+            <div className="overflow-x-auto rounded-xl border border-slate-700/60">
+              <table className="w-full border-collapse text-center text-[11px]">
+                <thead>
+                  <tr style={{ backgroundColor: "#C5D4EC", color: "#111827" }}>
+                    <th
+                      rowSpan={2}
+                      className="border border-slate-800 px-3 py-2 font-extrabold whitespace-nowrap"
+                    >
+                      KELAS
+                    </th>
+                    <th
+                      rowSpan={2}
+                      className="border border-slate-800 px-2.5 py-2 font-extrabold whitespace-nowrap"
+                    >
+                      JAM KE-
+                    </th>
+                    <th
+                      rowSpan={2}
+                      className="border border-slate-800 px-3 py-2 font-extrabold whitespace-nowrap"
+                    >
+                      PUKUL
+                    </th>
+                    <th
+                      colSpan={Math.max(1, matrix.dates.length)}
+                      className="border border-slate-800 px-3 py-1.5 font-extrabold"
+                    >
+                      HARI / TANGGAL
+                    </th>
+                  </tr>
+                  <tr style={{ backgroundColor: "#C5D4EC", color: "#111827" }}>
+                    {matrix.dates.length === 0 ? (
+                      <th className="border border-slate-800 px-3 py-1.5 font-bold">-</th>
+                    ) : (
+                      matrix.dates.map((d) => (
+                        <th
+                          key={d.iso}
+                          className="min-w-[110px] border border-slate-800 px-2.5 py-1.5 leading-tight"
+                        >
+                          <div className="font-extrabold">{d.dayName}</div>
+                          <div className="text-[10px] font-semibold">{d.shortDate}</div>
+                        </th>
+                      ))
+                    )}
+                  </tr>
+                </thead>
+                <tbody>
+                  {matrix.rows.map((row, rIdx) => {
+                    const bg = `#${SCHEDULE_CLASS_PALETTE[row.colorIndex]?.bgHex ?? "FFFFFF"}`;
+                    return (
+                      <tr key={`${row.classId}-${row.periodNumber}-${rIdx}`} style={{ color: "#111827" }}>
+                        {row.isFirstForClass && (
+                          <td
+                            rowSpan={row.classRowSpan}
+                            className="border border-slate-800 px-3 py-2 font-extrabold whitespace-nowrap"
+                            style={{ backgroundColor: bg }}
+                          >
+                            {row.className}
+                          </td>
+                        )}
+                        <td
+                          className="border border-slate-800 px-2 py-2 font-bold"
+                          style={{ backgroundColor: bg }}
+                        >
+                          {row.periodNumber}
+                        </td>
+                        <td
+                          className="border border-slate-800 px-2.5 py-2 font-semibold whitespace-nowrap tabular-nums"
+                          style={{ backgroundColor: bg }}
+                        >
+                          {row.timeRange}
+                        </td>
+                        {matrix.dates.length === 0 ? (
+                          <td className="border border-slate-800" style={{ backgroundColor: "#A6A6A6" }} />
+                        ) : (
+                          row.cells.map((val, cIdx) =>
+                            val === null ? (
+                              <td
+                                key={cIdx}
+                                className="border border-slate-800"
+                                style={{ backgroundColor: "#A6A6A6" }}
+                                aria-label="Tidak ada ujian"
+                              />
+                            ) : (
+                              <td
+                                key={cIdx}
+                                className="border border-slate-800 px-2 py-2 font-extrabold leading-snug"
+                                style={{ backgroundColor: bg }}
+                              >
+                                {val}
+                              </td>
+                            )
+                          )
+                        )}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div
+            className="rounded-xl border p-3.5"
+            style={{ backgroundColor: "var(--bg-soft)", borderColor: "var(--border-subtle)" }}
+          >
+            <div className="mb-2 font-bold" style={{ color: "var(--text-primary)" }}>
+              Kelas Peserta
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {Array.from(new Set(bundle.sessions.flatMap((s) => s.class_ids))).length === 0 ? (
+                <span style={{ color: "var(--text-muted)" }}>Belum ada kelas dipilih</span>
+              ) : (
+                Array.from(new Set(bundle.sessions.flatMap((s) => s.class_ids))).map((cid) => {
+                  const cls = workspace.classes.find((c) => c.id === cid);
+                  return (
+                    <span
+                      key={cid}
+                      className="tint-teal rounded-lg px-2 py-0.5 text-[11px] font-bold"
+                    >
+                      {cls?.name ?? cid}
+                    </span>
+                  );
+                })
+              )}
+            </div>
+          </div>
+
+          <div
+            className="rounded-xl border p-3.5"
+            style={{ backgroundColor: "var(--bg-soft)", borderColor: "var(--border-subtle)" }}
+          >
+            <div className="mb-2 font-bold" style={{ color: "var(--text-primary)" }}>
+              Ruangan &amp; Pengawas
+            </div>
+            {bundle.roomAssignments.length === 0 ? (
+              <span style={{ color: "var(--text-muted)" }}>Belum ada ruangan ditetapkan</span>
+            ) : (
+              <div className="space-y-1">
+                {bundle.roomAssignments.map((ra) => {
+                  const rm = workspace.rooms.find((r) => r.id === ra.room_id);
+                  const tch = ra.proctor_teacher_id
+                    ? workspace.teachers.find((t) => t.id === ra.proctor_teacher_id)
+                    : undefined;
+                  return (
+                    <div key={ra.id} className="flex items-center justify-between gap-2">
+                      <span className="font-semibold" style={{ color: "var(--text-primary)" }}>
+                        {rm ? `${rm.code} — ${rm.name}` : ra.room_id}
+                        {ra.session_date ? (
+                          <span className="ml-1.5 font-normal text-[10px]" style={{ color: "var(--text-muted)" }}>
+                            ({ra.session_date})
+                          </span>
+                        ) : null}
+                      </span>
+                      <span style={{ color: "var(--text-muted)" }}>
+                        {tch?.full_name ?? "Belum ada pengawas"}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
+
       </div>
     </ModalShell>
   );
@@ -134,7 +309,9 @@ export function ExamDocumentsModal({
         workspace.schoolSettings,
         bundle.cards,
         workspace.students,
-        workspace.classes
+        workspace.classes,
+        "Semua-Siswa",
+        workspace.rooms
       );
     } finally {
       setBusy(false);
@@ -197,7 +374,7 @@ export function ExamDocumentsModal({
           <div>
             <div className="text-sm font-bold">Jadwal Mengawas Guru</div>
             <div style={{ color: "var(--text-muted)" }}>
-              Rekap per hari & sesi beserta ruangan dan guru pengawas.
+              Tabel matriks ruangan &amp; guru pengawas per hari.
             </div>
           </div>
           <div className="flex gap-2">
@@ -225,6 +402,54 @@ export function ExamDocumentsModal({
                   workspace.schoolSettings,
                   workspace.rooms,
                   workspace.teachers
+                )
+              }
+              className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 font-semibold"
+              style={{ borderColor: "var(--border-subtle)" }}
+            >
+              <Download className="h-3.5 w-3.5" />
+              DOCX
+            </button>
+          </div>
+        </div>
+
+        <div
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4"
+          style={{ backgroundColor: "var(--bg-soft)", borderColor: "var(--border-subtle)" }}
+        >
+          <div>
+            <div className="text-sm font-bold">Ruangan Selama Ujian</div>
+            <div style={{ color: "var(--text-muted)" }}>
+              Daftar per kelas (1 halaman per kelas) berisi No, Nama Siswa, dan Ruangan.
+            </div>
+          </div>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() =>
+                exportRoomListPerClassPdf(
+                  bundle,
+                  workspace.schoolSettings,
+                  workspace.students,
+                  workspace.classes,
+                  workspace.rooms
+                )
+              }
+              className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 font-semibold"
+              style={{ backgroundColor: "var(--btn-primary-bg)", color: "var(--btn-primary-text)" }}
+            >
+              <Download className="h-3.5 w-3.5" />
+              PDF
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                exportRoomListPerClassDocx(
+                  bundle,
+                  workspace.schoolSettings,
+                  workspace.students,
+                  workspace.classes,
+                  workspace.rooms
                 )
               }
               className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 font-semibold"
@@ -362,6 +587,12 @@ export function EditAllocationModal({
   onClose: () => void;
 }) {
   const [draft, setDraft] = useState<ExamBundle>(bundle);
+  const issues = detectAllocationIssues(
+    draft,
+    workspace.students,
+    workspace.rooms,
+    workspace.teachers
+  );
 
   return (
     <ModalShell title={`Edit Pembagian — ${bundle.exam.name}`} onClose={onClose}>
@@ -369,6 +600,23 @@ export function EditAllocationModal({
         <p style={{ color: "var(--text-muted)" }}>
           Perubahan kecil (ganti pengawas atau pindah ruangan siswa) dapat dilakukan sebelum ujian dimulai.
         </p>
+
+        {issues.length > 0 && (
+          <div
+            className="tint-coral rounded-xl border p-3"
+            style={{ borderColor: "rgba(208, 81, 81, 0.55)" }}
+          >
+            <div className="mb-1 flex items-center gap-1.5 font-bold">
+              <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+              Ditemukan {issues.length} masalah pembagian
+            </div>
+            <ul className="list-disc space-y-0.5 pl-4">
+              {issues.map((iss, idx) => (
+                <li key={idx}>{iss.message}</li>
+              ))}
+            </ul>
+          </div>
+        )}
 
         {draft.sessions.map((ses) => {
           const rooms = draft.roomAssignments.filter((r) => r.session_id === ses.id);
@@ -388,6 +636,11 @@ export function EditAllocationModal({
                   >
                     <span className="font-semibold">
                       {rm?.code} — {rm?.name}
+                      {ra.session_date ? (
+                        <span className="ml-1.5 font-normal" style={{ color: "var(--text-muted)" }}>
+                          ({ra.session_date})
+                        </span>
+                      ) : null}
                     </span>
                     <select
                       value={ra.proctor_teacher_id ?? ""}
@@ -432,10 +685,10 @@ export function EditAllocationModal({
                         className="rounded border px-2 py-0.5"
                         style={{ backgroundColor: "var(--bg-panel)", borderColor: "var(--border-subtle)" }}
                       >
-                        {rooms.map((r) => {
-                          const rm = workspace.rooms.find((x) => x.id === r.room_id);
+                        {Array.from(new Set(rooms.map((r) => r.room_id))).map((roomId) => {
+                          const rm = workspace.rooms.find((x) => x.id === roomId);
                           return (
-                            <option key={r.room_id} value={r.room_id}>
+                            <option key={roomId} value={roomId}>
                               {rm?.code}
                             </option>
                           );
@@ -460,8 +713,9 @@ export function EditAllocationModal({
           </button>
           <button
             type="button"
+            disabled={issues.length > 0}
             onClick={() => onSave(draft)}
-            className="rounded-xl px-4 py-2 font-semibold"
+            className="rounded-xl px-4 py-2 font-semibold disabled:cursor-not-allowed disabled:opacity-50"
             style={{ backgroundColor: "var(--btn-primary-bg)", color: "var(--btn-primary-text)" }}
           >
             Simpan Perubahan Pembagian

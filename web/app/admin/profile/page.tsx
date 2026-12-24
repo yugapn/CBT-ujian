@@ -113,13 +113,15 @@ export default function ProfilePage() {
       const nameChanged = trimmedName !== profile.full_name;
 
       if (workspace.source === "supabase" && nameChanged) {
-        const { error } = await supabase
-          .from("profiles")
-          .update({ full_name: trimmedName, updated_at: nowIso })
-          .eq("id", profile.id);
-        if (error) {
-          setStatusMsg({ type: "err", text: error.message });
-          return;
+        const { data: sessionData } = await supabase.auth.getSession();
+        if (sessionData.session) {
+          const { error } = await supabase.auth.updateUser({
+            data: { full_name: trimmedName },
+          });
+          if (error) {
+            setStatusMsg({ type: "err", text: error.message });
+            return;
+          }
         }
       }
 

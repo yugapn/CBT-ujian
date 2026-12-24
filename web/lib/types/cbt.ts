@@ -21,6 +21,10 @@ export interface SchoolSettings {
   logo_url: string | null;
   address: string;
   academic_year: string;
+  city?: string;
+  principal_name?: string;
+  principal_nip?: string;
+  principal_signature_url?: string | null;
   updated_at: string;
 }
 
@@ -54,6 +58,7 @@ export interface StudentItem {
   nis: string;
   full_name: string;
   class_id: string;
+  photo_url?: string | null;
 }
 
 export interface QuestionPackageItem {
@@ -102,6 +107,7 @@ export interface ExamRoomAssignment {
   id: string;
   exam_id: string;
   session_id: string;
+  session_date?: string; // YYYY-MM-DD (memungkinkan pengawas diacak berbeda tiap hari)
   room_id: string;
   proctor_teacher_id: string | null;
 }
@@ -203,6 +209,7 @@ export interface ActivityLog {
 
 export interface AdminAccountProfile {
   id: string;
+  sekolah_id?: string;
   full_name: string;
   email: string;
   role: "admin" | "guru" | "siswa";

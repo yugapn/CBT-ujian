@@ -32,9 +32,11 @@ import {
 import { exportExamCardsPdf } from "@/lib/export-utils";
 import {
   appendActivityLog,
+  deleteExamFromSupabase,
   fetchWorkspaceData,
   generateQrToken,
   saveLocalWorkspace,
+  syncExamBundleToSupabase,
   uid,
   type CbtWorkspaceData,
 } from "@/lib/supabase/cbt-service";
@@ -149,6 +151,7 @@ export default function KelolaUjianPage() {
       saveLocalWorkspace(next);
     }
     setWorkspace(next);
+    void syncExamBundleToSupabase(next, updated);
   };
 
   const handleCreateExam = () => {
@@ -180,6 +183,7 @@ export default function KelolaUjianPage() {
   };
 
   const handleDeleteExam = async (target: ExamBundle) => {
+    await deleteExamFromSupabase(workspace, target.exam.id);
     let next: CbtWorkspaceData = {
       ...workspace,
       exams: workspace.exams.filter((b) => b.exam.id !== target.exam.id),
@@ -232,7 +236,8 @@ export default function KelolaUjianPage() {
       [newCard],
       workspace.students,
       workspace.classes,
-      student?.nis ?? "Siswa"
+      student?.nis ?? "Siswa",
+      workspace.rooms
     );
   };
 
@@ -433,7 +438,7 @@ export default function KelolaUjianPage() {
                           {bundle.exam.name}
                         </div>
                         <div className="mt-0.5 text-[11px] whitespace-nowrap" style={{ color: "var(--text-muted)" }}>
-                          {bundle.sessions.length} sesi • Batas pelanggaran {bundle.exam.violation_limit}x
+                          Batas pelanggaran {bundle.exam.violation_limit}x
                           {totalPkg > 0 && (
                             <span className="ml-2 font-semibold" style={{ color: "var(--text-secondary)" }}>
                               • Soal siap {readyPkg}/{totalPkg}
