@@ -31,10 +31,9 @@ import {
 import {
   ADMIN_MENUS,
   ADMIN_PROFILE,
-  INITIAL_UNLOCK_NOTIFS,
   type AdminMenuKey,
-  type UnlockNotification,
 } from "@/lib/admin-data";
+import { PantauProvider, usePantau } from "./PantauContext";
 import { ThemeToggle } from "./ThemeToggle";
 
 const AdminSearchContext = createContext<{
@@ -69,16 +68,22 @@ function MenuIcon({ menuKey }: { menuKey: AdminMenuKey }) {
 }
 
 export function AdminShell({ children }: { children: ReactNode }) {
+  return (
+    <PantauProvider>
+      <AdminShellInner>{children}</AdminShellInner>
+    </PantauProvider>
+  );
+}
+
+function AdminShellInner({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
+  const { unlockRequests, pendingUnlockCount, decideUnlock } = usePantau();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [isHovering, setIsHovering] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [notifOpen, setNotifOpen] = useState(false);
-  const [notifs, setNotifs] = useState<UnlockNotification[]>(
-    INITIAL_UNLOCK_NOTIFS,
-  );
 
   const sidebarRef = useRef<HTMLElement>(null);
   const navRef = useRef<HTMLElement>(null);
@@ -92,7 +97,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
         : pathname.startsWith(m.href),
     ) ?? ADMIN_MENUS[0];
 
-  const pendingCount = notifs.filter((n) => n.status === "pending").length;
+  const pendingCount = pendingUnlockCount;
 
   const syncSlider = useCallback(() => {
     const nav = navRef.current;
@@ -130,7 +135,16 @@ export function AdminShell({ children }: { children: ReactNode }) {
   };
 
   const resolveUnlock = (id: string, status: "unlocked" | "rejected") => {
-    setNotifs((prev) => prev.map((n) => (n.id === id ? { ...n, status } : n)));
+    const req = unlockRequests.find((r) => r.id === id);
+    decideUnlock(id, {
+      decision: status,
+      kendala: req?.kendala ?? "Lainnya",
+      note:
+        status === "unlocked"
+          ? "Dibuka cepat lewat lonceng notifikasi"
+          : "Ditolak cepat lewat lonceng notifikasi",
+      addedMinutes: 0,
+    });
   };
 
   const renderSidebarInner = (isMobile: boolean) => {
@@ -378,7 +392,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
                     </div>
 
                     <div className="mt-3 space-y-2.5 max-h-72 overflow-y-auto">
-                      {notifs.map((n) => (
+                      {unlockRequests.map((n) => (
                         <div
                           key={n.id}
                           className="rounded-xl border p-3"
@@ -398,14 +412,14 @@ export function AdminShell({ children }: { children: ReactNode }) {
                               className="text-[10px] shrink-0"
                               style={{ color: "var(--text-muted)" }}
                             >
-                              {n.time}
+                              {n.requestedAt}
                             </span>
                           </div>
                           <p
                             className="mt-0.5 text-[11px]"
                             style={{ color: "var(--text-muted)" }}
                           >
-                            {n.className} • {n.reason}
+                            {n.className} • {n.kendala} • {n.violationCount}× pelanggaran
                           </p>
                           {n.status === "pending" ? (
                             <div className="mt-2.5 flex items-center gap-2">
@@ -440,6 +454,18 @@ export function AdminShell({ children }: { children: ReactNode }) {
                         </div>
                       ))}
                     </div>
+
+                    <Link
+                      href="/admin/pantau-ujian"
+                      onClick={() => setNotifOpen(false)}
+                      className="mt-3 block w-full rounded-full border py-1.5 text-center text-[11px] font-bold"
+                      style={{
+                        borderColor: "var(--border-subtle)",
+                        color: "var(--text-secondary)",
+                      }}
+                    >
+                      Buka Panel Permintaan Lengkap
+                    </Link>
                   </div>
                 )}
               </div>
