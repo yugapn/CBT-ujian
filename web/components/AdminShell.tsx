@@ -11,6 +11,7 @@ import {
 import { ADMIN_MENUS } from "@/lib/admin-data";
 import { AdminHeader } from "./AdminHeader";
 import { AdminSidebar } from "./AdminSidebar";
+import { PantauProvider } from "./PantauContext";
 
 const AdminSearchContext = createContext<{
   searchQuery: string;
@@ -38,34 +39,36 @@ export function AdminShell({ children }: { children: ReactNode }) {
     ) ?? ADMIN_MENUS[0];
 
   return (
-    <AdminSearchContext.Provider value={{ searchQuery, setSearchQuery }}>
-      <div
-        className="admin-shell"
-        style={{ "--active-accent": activeMenu.accent } as CSSProperties}
-      >
-        <AdminSidebar
-          pathname={pathname}
-          activeMenu={activeMenu}
-          collapsed={collapsed}
-          onToggleCollapse={() => setCollapsed((prev) => !prev)}
-          mobileOpen={mobileOpen}
-          onCloseMobile={() => setMobileOpen(false)}
-        />
-
-        <div className="flex-1 min-w-0 flex flex-col">
-          <AdminHeader
+    <PantauProvider>
+      <AdminSearchContext.Provider value={{ searchQuery, setSearchQuery }}>
+        <div
+          className="admin-shell"
+          style={{ "--active-accent": activeMenu.accent } as CSSProperties}
+        >
+          <AdminSidebar
             pathname={pathname}
             activeMenu={activeMenu}
-            searchQuery={searchQuery}
-            onSearchChange={setSearchQuery}
-            onOpenMobileMenu={() => setMobileOpen(true)}
+            collapsed={collapsed}
+            onToggleCollapse={() => setCollapsed((prev) => !prev)}
+            mobileOpen={mobileOpen}
+            onCloseMobile={() => setMobileOpen(false)}
           />
 
-          <main className="flex-1 min-w-0 p-5 sm:p-7 flex flex-col">
-            {children}
-          </main>
+          <div className="flex-1 min-w-0 flex flex-col">
+            <AdminHeader
+              pathname={pathname}
+              activeMenu={activeMenu}
+              searchQuery={searchQuery}
+              onSearchChange={setSearchQuery}
+              onOpenMobileMenu={() => setMobileOpen(true)}
+            />
+
+            <main className="flex-1 min-w-0 p-5 sm:p-7 flex flex-col">
+              {children}
+            </main>
+          </div>
         </div>
-      </div>
-    </AdminSearchContext.Provider>
+      </AdminSearchContext.Provider>
+    </PantauProvider>
   );
 }

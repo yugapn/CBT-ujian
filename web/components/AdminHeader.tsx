@@ -1,13 +1,11 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Bell, Check, PanelLeftOpen, Search, XCircle } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import {
-  INITIAL_UNLOCK_NOTIFS,
-  type AdminMenuItem,
-  type UnlockNotification,
-} from "@/lib/admin-data";
+import type { AdminMenuItem } from "@/lib/admin-data";
+import { usePantau } from "./PantauContext";
 import { ThemeToggle } from "./ThemeToggle";
 
 interface AdminHeaderProps {
@@ -26,13 +24,11 @@ export function AdminHeader({
   onOpenMobileMenu,
 }: AdminHeaderProps) {
   const router = useRouter();
+  const { unlockRequests, pendingUnlockCount, decideUnlock } = usePantau();
   const [notifOpen, setNotifOpen] = useState(false);
-  const [notifs, setNotifs] = useState<UnlockNotification[]>(
-    INITIAL_UNLOCK_NOTIFS,
-  );
   const notifRef = useRef<HTMLDivElement>(null);
 
-  const pendingCount = notifs.filter((n) => n.status === "pending").length;
+  const pendingCount = pendingUnlockCount;
 
   useEffect(() => {
     const onOutside = (e: MouseEvent) => {
@@ -45,7 +41,16 @@ export function AdminHeader({
   }, []);
 
   const resolveUnlock = (id: string, status: "unlocked" | "rejected") => {
-    setNotifs((prev) => prev.map((n) => (n.id === id ? { ...n, status } : n)));
+    const req = unlockRequests.find((r) => r.id === id);
+    decideUnlock(id, {
+      decision: status,
+      kendala: req?.kendala ?? "Lainnya",
+      note:
+        status === "unlocked"
+          ? "Dibuka cepat lewat lonceng notifikasi"
+          : "Ditolak cepat lewat lonceng notifikasi",
+      addedMinutes: 0,
+    });
   };
 
   return (
@@ -141,7 +146,7 @@ export function AdminHeader({
               </div>
 
               <div className="mt-3 space-y-2.5 max-h-72 overflow-y-auto">
-                {notifs.map((n) => (
+                {unlockRequests.map((n) => (
                   <div
                     key={n.id}
                     className="rounded-xl border p-3"
@@ -161,14 +166,14 @@ export function AdminHeader({
                         className="text-[10px] shrink-0"
                         style={{ color: "var(--text-muted)" }}
                       >
-                        {n.time}
+                        {n.requestedAt}
                       </span>
                     </div>
                     <p
                       className="mt-0.5 text-[11px]"
                       style={{ color: "var(--text-muted)" }}
                     >
-                      {n.className} • {n.reason}
+                      {n.className} • {n.kendala} • {n.violationCount}× pelanggaran
                     </p>
                     {n.status === "pending" ? (
                       <div className="mt-2.5 flex items-center gap-2">
@@ -203,6 +208,18 @@ export function AdminHeader({
                   </div>
                 ))}
               </div>
+
+              <Link
+                href="/admin/pantau-ujian"
+                onClick={() => setNotifOpen(false)}
+                className="mt-3 block w-full rounded-full border py-1.5 text-center text-[11px] font-bold"
+                style={{
+                  borderColor: "var(--border-subtle)",
+                  color: "var(--text-secondary)",
+                }}
+              >
+                Buka Panel Permintaan Lengkap
+              </Link>
             </div>
           )}
         </div>
