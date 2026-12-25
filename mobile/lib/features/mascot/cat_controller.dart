@@ -605,28 +605,6 @@ class CatController extends ChangeNotifier {
       _goal = null;
       _spawnHeart();
       _say(_pick(CatConfig.patBubbles), sec: 1.6);
-    } else {
-      rings.add(CatTapRing(x: px, y: py, age: 0));
-      // Cari permukaan terkecil yang mengandung titik tap; fallback lantai.
-      CatPlatform target = _floor;
-      double bestArea = double.infinity;
-      for (final f in _surfaces) {
-        if (!f.isFloor &&
-            px >= f.x0 &&
-            px <= f.x1 &&
-            py >= f.top &&
-            py <= f.bot &&
-            f.area < bestArea) {
-          bestArea = f.area;
-          target = f;
-        }
-      }
-      setGoal(
-        target,
-        px,
-        run: (px - x).abs() > CatConfig.runDistanceThreshold,
-      );
-      _say('mew!', sec: 1.2);
     }
   }
 

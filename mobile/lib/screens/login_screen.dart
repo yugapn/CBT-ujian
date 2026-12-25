@@ -1,4 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import '../core/exam_runtime.dart';
+import '../core/supabase_config.dart';
+import '../features/student_exam/data/supabase_exam_repository.dart';
 import '../theme/app_colors.dart';
 import '../widgets/organic_backdrop.dart';
 import '../widgets/saksi_avatar.dart';
@@ -82,11 +86,51 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 
-  void _handleLogin() {
-    if (!_formKey.currentState!.validate()) return;
+  bool _submitting = false;
+
+  Future<void> _handleLogin() async {
+    if (!_formKey.currentState!.validate() || _submitting) return;
     final email = _emailCtrl.text.trim().toLowerCase();
-    final isProctor = email.contains('@guru');
-    _navigateToRole(isProctor: isProctor);
+    final password = _passwordCtrl.text;
+
+    if (!SupabaseConfig.isConfigured) {
+      _navigateToRole(isProctor: email.contains('@guru'));
+      return;
+    }
+
+    setState(() => _submitting = true);
+    try {
+      await Supabase.instance.client.auth.signInWithPassword(
+        email: email,
+        password: password,
+      );
+      final deviceId = await ExamLocalStore.instance.getOrCreateDeviceId();
+      await SupabaseStudentExamRepository.bindDevice(deviceId);
+      final flags =
+          await SupabaseStudentExamRepository.fetchCurrentAccountFlags();
+      if (!mounted) return;
+      _navigateToRole(isProctor: flags.peran == 'guru');
+    } on AuthException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.message),
+          backgroundColor: AppColors.coralRed,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } on PostgrestException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.message),
+          backgroundColor: AppColors.coralRed,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
   }
 
   @override
@@ -284,11 +328,20 @@ class _LoginScreenState extends State<LoginScreen> {
                             const SizedBox(height: 24),
 
                             ElevatedButton(
-                              onPressed: _handleLogin,
+                              onPressed: _submitting ? null : _handleLogin,
                               style: ElevatedButton.styleFrom(
                                 backgroundColor: AppColors.deepBlue,
                               ),
-                              child: const Text('Masuk'),
+                              child: _submitting
+                                  ? const SizedBox(
+                                      width: 20,
+                                      height: 20,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: AppColors.pureWhite,
+                                      ),
+                                    )
+                                  : const Text('Masuk'),
                             ),
                             const SizedBox(height: 16),
 
