@@ -1,23 +1,17 @@
 "use client";
 
-import {
-  AlertCircle,
-  Eye,
-  EyeOff,
-  GraduationCap,
-  Lock,
-  Mail,
-  ShieldCheck,
-} from "lucide-react";
+import { AlertCircle, Eye, EyeOff, Lock, Mail, ShieldCheck } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
-import { ADMIN_PROFILE } from "@/lib/admin-data";
-import {
-  GURU_DEMO_ACCOUNTS,
-  GURU_STORAGE_KEY,
-  type GuruAccount,
-} from "@/lib/guru-data";
+import { useEffect, useState, type FormEvent } from "react";
+import { createClient } from "@/lib/supabase/client";
 import { ThemeToggle } from "./ThemeToggle";
+
+const ERROR_MESSAGES: Record<string, string> = {
+  inactive: "Akun Anda dinonaktifkan atau belum terdaftar di sistem. Hubungi admin sekolah.",
+  forbidden: "Anda tidak memiliki akses ke halaman tersebut.",
+  siswa: "Akun siswa hanya dapat digunakan di aplikasi Android SaksiUjian.",
+  akun: "Gagal memverifikasi data akun di database. Pastikan skema dan RLS sudah sesuai.",
+};
 
 export function LoginView() {
   const router = useRouter();
@@ -25,65 +19,97 @@ export function LoginView() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
-  const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const code = params.get("error");
+    if (code && ERROR_MESSAGES[code]) {
+      const frame = window.requestAnimationFrame(() => {
+        setErrorMsg(ERROR_MESSAGES[code]);
+      });
+      return () => window.cancelAnimationFrame(frame);
+    }
+  }, []);
+
+  const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setErrorMsg("");
 
     const trimmedEmail = email.trim().toLowerCase();
-    const trimmedPass = password.trim();
+    const rawPassword = password;
 
-    if (!trimmedEmail || !trimmedPass) {
+    if (!trimmedEmail || !rawPassword) {
       setErrorMsg("Email dan password wajib diisi.");
       return;
     }
 
-    if (
-      trimmedEmail === ADMIN_PROFILE.email &&
-      trimmedPass === ADMIN_PROFILE.passwordDemo
-    ) {
-      router.push("/admin");
-      return;
-    }
-
-    const foundGuru = GURU_DEMO_ACCOUNTS.find(
-      (acc) =>
-        acc.email.toLowerCase() === trimmedEmail &&
-        acc.passwordDemo === trimmedPass,
-    );
-
-    if (foundGuru) {
-      saveGuruSession(foundGuru);
-      router.push("/guru");
-      return;
-    }
-
-    setErrorMsg(
-      "Email atau password tidak sesuai. Silakan gunakan salah satu akun demo di bawah.",
-    );
-  };
-
-  const saveGuruSession = (acc: GuruAccount) => {
+    setSubmitting(true);
     try {
-      window.sessionStorage.setItem(GURU_STORAGE_KEY, acc.id);
+      const supabase = createClient();
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: trimmedEmail,
+        password: rawPassword,
+      });
+
+      if (error || !data.user) {
+        if (error?.message.toLowerCase().includes("banned")) {
+          setErrorMsg("Akun Anda dinonaktifkan. Hubungi admin sekolah.");
+        } else {
+          setErrorMsg("Email atau password tidak sesuai.");
+        }
+        return;
+      }
+
+      const { data: akun, error: akunError } = await supabase
+        .from("akun")
+        .select("peran, aktif")
+        .eq("id", data.user.id)
+        .maybeSingle();
+
+      if (akunError) {
+        await supabase.auth.signOut();
+        setErrorMsg(`Gagal memeriksa data akun: ${akunError.message}`);
+        return;
+      }
+
+      if (!akun) {
+        await supabase.auth.signOut();
+        setErrorMsg("Data akun belum terdaftar di tabel akun. Hubungi admin sekolah.");
+        return;
+      }
+
+      if (!akun.aktif) {
+        await supabase.auth.signOut();
+        setErrorMsg("Akun Anda dinonaktifkan. Hubungi admin sekolah.");
+        return;
+      }
+
+      if (akun.peran === "siswa") {
+        await supabase.auth.signOut();
+        setErrorMsg(ERROR_MESSAGES.siswa);
+        return;
+      }
+
+      if (akun.peran === "admin") {
+        router.replace("/admin");
+        router.refresh();
+        return;
+      }
+
+      if (akun.peran === "guru") {
+        router.replace("/guru");
+        router.refresh();
+        return;
+      }
+
+      await supabase.auth.signOut();
+      setErrorMsg("Peran akun tidak dikenali. Hubungi admin sekolah.");
     } catch {
-      // sessionStorage tidak tersedia
+      setErrorMsg("Terjadi kesalahan saat mencoba masuk. Silakan coba lagi.");
+    } finally {
+      setSubmitting(false);
     }
-  };
-
-  const quickLoginAdmin = () => {
-    setEmail(ADMIN_PROFILE.email);
-    setPassword(ADMIN_PROFILE.passwordDemo);
-    setErrorMsg("");
-    router.push("/admin");
-  };
-
-  const quickLoginGuru = (acc: GuruAccount) => {
-    setEmail(acc.email);
-    setPassword(acc.passwordDemo);
-    setErrorMsg("");
-    saveGuruSession(acc);
-    router.push("/guru");
   };
 
   return (
@@ -93,7 +119,7 @@ export function LoginView() {
       </div>
 
       <main className="login-shell">
-        {/* Panel Kiri: Identitas SaksiUjian (tanpa doodle berlebihan) */}
+        {/* Panel Kiri: Identitas SaksiUjian */}
         <section className="login-left" aria-hidden="true">
           <svg
             className="pointer-events-none absolute inset-0 h-full w-full"
@@ -171,7 +197,10 @@ export function LoginView() {
             </div>
 
             {errorMsg && (
-              <div className="flex items-start gap-2 rounded-2xl border border-[#D05151]/50 bg-[#D05151]/10 px-3.5 py-2.5 text-xs font-medium text-[#D05151]">
+              <div
+                role="alert"
+                className="flex items-start gap-2 rounded-2xl border border-[#D05151]/50 bg-[#D05151]/10 px-3.5 py-2.5 text-xs font-medium text-[#D05151]"
+              >
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
                 <span>{errorMsg}</span>
               </div>
@@ -196,9 +225,10 @@ export function LoginView() {
                     type="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="admin@smk.sch.id"
+                    placeholder="nama@guru.smk.id"
                     autoComplete="username"
                     className="login-field"
+                    disabled={submitting}
                   />
                 </div>
               </div>
@@ -224,6 +254,7 @@ export function LoginView() {
                     placeholder="Masukkan password"
                     autoComplete="current-password"
                     className="login-field pr-11"
+                    disabled={submitting}
                   />
                   <button
                     type="button"
@@ -243,91 +274,24 @@ export function LoginView() {
                 </div>
               </div>
 
-              <button type="submit" className="btn-primary w-full py-3 text-sm">
-                Masuk
+              <button
+                type="submit"
+                disabled={submitting}
+                className="btn-primary w-full py-3 text-sm disabled:cursor-not-allowed disabled:opacity-65"
+              >
+                {submitting ? "Memproses..." : "Masuk"}
               </button>
             </form>
 
             <div
-              className="border-t pt-4 space-y-2.5"
+              className="border-t pt-4 text-center"
               style={{ borderColor: "var(--divider)" }}
             >
-              <p
-                className="text-[11px] font-bold uppercase tracking-wider text-center"
-                style={{ color: "var(--text-muted)" }}
-              >
-                Akun Demo
+              <p className="text-xs leading-relaxed" style={{ color: "var(--text-muted)" }}>
+                Lupa password atau kendala login? Hubungi admin sekolah.
+                <br />
+                Siswa silakan masuk melalui aplikasi Android SaksiUjian.
               </p>
-              <button
-                type="button"
-                onClick={quickLoginAdmin}
-                className="flex w-full items-center justify-between gap-3 rounded-2xl border px-3.5 py-2.5 text-left cursor-pointer transition-colors"
-                style={{
-                  backgroundColor: "var(--bg-card)",
-                  borderColor: "var(--border-subtle)",
-                }}
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#D05151]/15 text-[#D05151]">
-                    <ShieldCheck className="h-4 w-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <span
-                      className="block text-xs font-bold truncate"
-                      style={{ color: "var(--text-primary)" }}
-                    >
-                      {ADMIN_PROFILE.roleLabel}
-                    </span>
-                    <span
-                      className="block text-[11px] truncate"
-                      style={{ color: "var(--text-muted)" }}
-                    >
-                      {ADMIN_PROFILE.email} • {ADMIN_PROFILE.passwordDemo}
-                    </span>
-                  </div>
-                </div>
-                <span className="shrink-0 rounded-full bg-[#112840] px-2.5 py-1 text-[10px] font-bold text-white">
-                  Masuk
-                </span>
-              </button>
-
-              {GURU_DEMO_ACCOUNTS.map((acc) => (
-                <button
-                  key={acc.id}
-                  type="button"
-                  onClick={() => quickLoginGuru(acc)}
-                  className="flex w-full items-center justify-between gap-3 rounded-2xl border px-3.5 py-2.5 text-left cursor-pointer transition-colors"
-                  style={{
-                    backgroundColor: "var(--bg-card)",
-                    borderColor: "var(--border-subtle)",
-                  }}
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#81B4B5]/20 text-[#1E4358]">
-                      <GraduationCap className="h-4 w-4" />
-                    </div>
-                    <div className="min-w-0">
-                      <span
-                        className="block text-xs font-bold truncate"
-                        style={{ color: "var(--text-primary)" }}
-                      >
-                        {acc.subjects.length === 2
-                          ? "Guru 2 Mapel (PABP & DPK)"
-                          : "Guru 1 Mapel (PABP)"}
-                      </span>
-                      <span
-                        className="block text-[11px] truncate"
-                        style={{ color: "var(--text-muted)" }}
-                      >
-                        {acc.email} • {acc.passwordDemo}
-                      </span>
-                    </div>
-                  </div>
-                  <span className="shrink-0 rounded-full bg-[#1E4358] px-2.5 py-1 text-[10px] font-bold text-white">
-                    Masuk
-                  </span>
-                </button>
-              ))}
             </div>
           </div>
         </section>

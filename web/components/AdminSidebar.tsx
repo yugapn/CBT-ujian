@@ -23,10 +23,10 @@ import {
 } from "react";
 import {
   ADMIN_MENUS,
-  ADMIN_PROFILE,
   type AdminMenuItem,
   type AdminMenuKey,
 } from "@/lib/admin-data";
+import { createClient } from "@/lib/supabase/client";
 import { LogoutConfirmModal } from "./LogoutConfirmModal";
 
 function MenuIcon({ menuKey }: { menuKey: AdminMenuKey }) {
@@ -51,6 +51,11 @@ function MenuIcon({ menuKey }: { menuKey: AdminMenuKey }) {
 interface AdminSidebarProps {
   pathname: string;
   activeMenu: AdminMenuItem;
+  profile: {
+    name: string;
+    initials: string;
+    roleLabel: string;
+  };
   collapsed: boolean;
   onToggleCollapse: () => void;
   mobileOpen: boolean;
@@ -60,6 +65,7 @@ interface AdminSidebarProps {
 export function AdminSidebar({
   pathname,
   activeMenu,
+  profile,
   collapsed,
   onToggleCollapse,
   mobileOpen,
@@ -118,12 +124,12 @@ export function AdminSidebar({
             <div
               title={
                 isCollapsed
-                  ? `${ADMIN_PROFILE.name} — ${ADMIN_PROFILE.roleLabel}`
+                  ? `${profile.name} — ${profile.roleLabel}`
                   : undefined
               }
               className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border-2 border-[#CFE8E9] bg-[#D05151] text-xs font-extrabold text-white"
             >
-              {ADMIN_PROFILE.initials}
+              {profile.initials}
             </div>
             <div
               className={`min-w-0 overflow-hidden transition-[max-width,opacity,transform] duration-200 ease-out ${
@@ -133,10 +139,10 @@ export function AdminSidebar({
               }`}
             >
               <p className="truncate whitespace-nowrap text-sm font-bold text-white leading-tight">
-                {ADMIN_PROFILE.name}
+                {profile.name}
               </p>
               <span className="mt-1 inline-block whitespace-nowrap rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-semibold text-[#CFE8E9]">
-                {ADMIN_PROFILE.roleLabel}
+                {profile.roleLabel}
               </span>
             </div>
           </div>
@@ -256,10 +262,13 @@ export function AdminSidebar({
       <LogoutConfirmModal
         open={logoutOpen}
         onCancel={() => setLogoutOpen(false)}
-        onConfirm={() => {
+        onConfirm={async () => {
+          const supabase = createClient();
+          await supabase.auth.signOut();
           setLogoutOpen(false);
           onCloseMobile();
-          router.push("/login");
+          router.replace("/login");
+          router.refresh();
         }}
       />
     </>
