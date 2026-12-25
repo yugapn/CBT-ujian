@@ -18,6 +18,8 @@ class StudentScheduleView extends StatefulWidget {
 }
 
 class _StudentScheduleViewState extends State<StudentScheduleView> {
+  String? _selectedId;
+
   static bool _isSameDay(DateTime a, DateTime b) =>
       a.year == b.year && a.month == b.month && a.day == b.day;
 
@@ -328,47 +330,61 @@ class _StudentScheduleViewState extends State<StudentScheduleView> {
                                               ),
                                             );
                                           }
+                                          final isSelected = _selectedId == item.id ||
+                                              (_selectedId == null &&
+                                                  item.id == sorted.first.id);
                                           return _MatrixCell(
                                             width: dateColW,
                                             height: rowH,
-                                            color: filledCellBg,
+                                            color: isSelected
+                                                ? const Color(0xFFFDE68A)
+                                                : filledCellBg,
                                             borderColor: borderColor,
-                                            child: Container(
-                                              width: double.infinity,
-                                              height: double.infinity,
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                horizontal: 7,
-                                                vertical: 5,
+                                            child: InkWell(
+                                              onTap: () => setState(
+                                                () => _selectedId = item.id,
                                               ),
-                                              decoration: const BoxDecoration(
-                                                border: Border(
-                                                  left: BorderSide(
-                                                    color: filledAccent,
-                                                    width: 3,
-                                                  ),
+                                              child: Container(
+                                                width: double.infinity,
+                                                height: double.infinity,
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                  horizontal: 7,
+                                                  vertical: 5,
                                                 ),
-                                              ),
-                                              child: Column(
-                                                mainAxisAlignment:
-                                                    MainAxisAlignment.center,
-                                                children: [
-                                                  Text(
-                                                    item.subjectName
-                                                        .toUpperCase(),
-                                                    maxLines: 2,
-                                                    overflow:
-                                                        TextOverflow.ellipsis,
-                                                    textAlign: TextAlign.center,
-                                                    style: const TextStyle(
-                                                      fontSize: 10.5,
-                                                      fontWeight:
-                                                          FontWeight.w800,
-                                                      color: AppColors.darkNavy,
-                                                      height: 1.15,
+                                                decoration: BoxDecoration(
+                                                  border: Border(
+                                                    left: BorderSide(
+                                                      color: isSelected
+                                                          ? AppColors.darkNavy
+                                                          : filledAccent,
+                                                      width: isSelected ? 4 : 3,
                                                     ),
                                                   ),
-                                                ],
+                                                ),
+                                                child: Column(
+                                                  mainAxisAlignment:
+                                                      MainAxisAlignment.center,
+                                                  children: [
+                                                    Text(
+                                                      item.subjectName
+                                                          .toUpperCase(),
+                                                      maxLines: 2,
+                                                      overflow:
+                                                          TextOverflow.ellipsis,
+                                                      textAlign:
+                                                          TextAlign.center,
+                                                      style: const TextStyle(
+                                                        fontSize: 10.5,
+                                                        fontWeight:
+                                                            FontWeight.w800,
+                                                        color:
+                                                            AppColors.darkNavy,
+                                                        height: 1.15,
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
                                               ),
                                             ),
                                           );
@@ -387,31 +403,198 @@ class _StudentScheduleViewState extends State<StudentScheduleView> {
               const SizedBox(height: 12),
 
               // Legenda warna rapi
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 8,
-                ),
-                decoration: BoxDecoration(
-                  color: AppColors.pureWhite,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: AppColors.borderLight),
-                ),
-                child: const Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    _ScheduleLegend(
-                      color: filledCellBg,
-                      label: 'Ada ujian',
+              const Row(
+                children: [
+                  _ScheduleLegend(
+                    color: filledCellBg,
+                    label: 'Ada ujian',
+                  ),
+                  SizedBox(width: 16),
+                  _ScheduleLegend(
+                    color: emptyCellBg,
+                    label: 'Tidak ada ujian',
+                  ),
+                  Spacer(),
+                  Text(
+                    'Ketuk sel untuk detail',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textSecondary,
                     ),
-                    SizedBox(width: 16),
-                    _ScheduleLegend(
-                      color: emptyCellBg,
-                      label: 'Tidak ada ujian',
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+
+              // 1 baris ringkas: Ujian aktif / berikutnya
+              Builder(
+                builder: (context) {
+                  ExamScheduleItem? nextItem;
+                  bool isOngoing = false;
+                  for (final item in sorted) {
+                    if (!today.isBefore(item.startTime) &&
+                        today.isBefore(item.endTime)) {
+                      nextItem = item;
+                      isOngoing = true;
+                      break;
+                    }
+                    if (today.isBefore(item.startTime)) {
+                      nextItem = item;
+                      break;
+                    }
+                  }
+                  if (nextItem == null) return const SizedBox.shrink();
+                  return Container(
+                    width: double.infinity,
+                    margin: const EdgeInsets.only(bottom: 14),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 9,
                     ),
-                  ],
+                    decoration: BoxDecoration(
+                      color: isOngoing
+                          ? AppColors.pastelTurquoise.withValues(alpha: 0.7)
+                          : AppColors.lightAqua,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: isOngoing
+                            ? AppColors.mutedTeal
+                            : AppColors.softAqua,
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          isOngoing
+                              ? Icons.play_circle_outline_rounded
+                              : Icons.schedule_rounded,
+                          size: 16,
+                          color: AppColors.deepBlue,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            isOngoing
+                                ? 'Berlangsung: ${nextItem.subjectName} • ${nextItem.timeRangeLabel}'
+                                : 'Berikutnya: ${nextItem.subjectName} • ${nextItem.date.day} ${_monthShort(nextItem.date.month)} (${nextItem.timeRangeLabel})',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.darkNavy,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+
+              // Daftar ringkas semua jadwal ujian (tanpa duplikasi kartu detail)
+              Padding(
+                padding: const EdgeInsets.only(left: 2, bottom: 8),
+                child: Text(
+                  'Daftar Jadwal (${sorted.length} Ujian)',
+                  style: const TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.darkNavy,
+                  ),
                 ),
               ),
+              for (final item in sorted)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Material(
+                    color: (_selectedId == item.id ||
+                            (_selectedId == null && item.id == sorted.first.id))
+                        ? AppColors.lightAqua
+                        : AppColors.pureWhite,
+                    borderRadius: BorderRadius.circular(14),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(14),
+                      onTap: () => setState(() => _selectedId = item.id),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 11,
+                        ),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: (_selectedId == item.id ||
+                                    (_selectedId == null &&
+                                        item.id == sorted.first.id))
+                                ? AppColors.deepBlue
+                                : AppColors.borderLight,
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 44,
+                              padding: const EdgeInsets.symmetric(vertical: 6),
+                              decoration: BoxDecoration(
+                                color: AppColors.darkNavy,
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Column(
+                                children: [
+                                  Text(
+                                    '${item.date.day}',
+                                    style: const TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w800,
+                                      color: AppColors.pureWhite,
+                                      height: 1.0,
+                                    ),
+                                  ),
+                                  Text(
+                                    _monthShort(item.date.month),
+                                    style: const TextStyle(
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w600,
+                                      color: AppColors.pastelTurquoise,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    item.subjectName,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: AppColors.darkNavy,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    'Jam ${item.period} • ${item.timeRangeLabel} • ${item.roomCode}',
+                                    style: const TextStyle(
+                                      fontSize: 11.5,
+                                      color: AppColors.textSecondary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
             ],
           ),
         );
