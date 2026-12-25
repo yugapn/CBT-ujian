@@ -28,7 +28,7 @@ Update terakhir: Tahap 2 (F-009 s/d F-014) + F-006 + F-008 + F-007 selesai di si
 
 ## File yang Diubah / Dibuat
 
-- `web/app/admin/master-data/page.tsx` — CRUD F-009..F-013, import Excel F-014, tema SaksiUjian (`surface-card`, `tint-*`, light/dark safe), integrasi tombol F-005/F-006/F-007/F-008.
+- `web/app/admin/master-data/page.tsx` — CRUD F-009..F-013, import Excel F-014, integrasi tombol F-005/F-006/F-007/F-008, **UI dirapikan**: header banner per tab (`summary-banner`), modal Tambah/Edit, modal Konfirmasi (hapus, aktif/nonaktif, reset password, reset sesi, generate akun), modal Import Excel dengan tabel pratinjau merah untuk baris error, tabel data dengan pencarian, filter kelas (Siswa), pagination, badge status akun, ikon aksi ber-tooltip, empty/loading/toast state, animasi tipis tab & modal, aman light/dark/mobile.
 - `web/app/api/admin/accounts/generate/route.ts` — F-006 (server-only, `requireActiveAdmin()`).
 - `web/app/api/admin/accounts/[id]/route.ts` — F-008 (server-only, `requireActiveAdmin()`, cek sesekolah, cegah nonaktifkan diri sendiri).
 - `web/app/api/admin/accounts/pdf-data/route.ts` — F-007 (server-only, `requireActiveAdmin()`).
