@@ -17,7 +17,7 @@ export interface GuruMenuItem {
 }
 
 export interface GuruAccount {
-  id: "guru-2" | "guru-1";
+  id: string;
   roleLabel: string;
   name: string;
   email: string;

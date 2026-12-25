@@ -1,6 +1,6 @@
 "use client";
 
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   createContext,
   useContext,
@@ -8,14 +8,21 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import {
-  GURU_DEMO_ACCOUNTS,
-  GURU_MENUS,
-  GURU_STORAGE_KEY,
-  type GuruAccount,
-} from "@/lib/guru-data";
+import { GURU_MENUS, type GuruAccount } from "@/lib/guru-data";
+import { ForceChangePasswordModal } from "./ForceChangePasswordModal";
 import { GuruHeader } from "./GuruHeader";
 import { GuruSidebar } from "./GuruSidebar";
+
+const DEFAULT_GURU_ACCOUNT: GuruAccount = {
+  id: "",
+  roleLabel: "Guru",
+  name: "Guru",
+  email: "",
+  passwordDemo: "",
+  initials: "GR",
+  subjects: [],
+  description: "",
+};
 
 const GuruContext = createContext<{
   searchQuery: string;
@@ -25,8 +32,8 @@ const GuruContext = createContext<{
 }>({
   searchQuery: "",
   setSearchQuery: () => {},
-  selectedSubject: GURU_DEMO_ACCOUNTS[0].subjects[0],
-  account: GURU_DEMO_ACCOUNTS[0],
+  selectedSubject: "",
+  account: DEFAULT_GURU_ACCOUNT,
 });
 
 export function useGuruContext() {
@@ -35,29 +42,56 @@ export function useGuruContext() {
 
 export function GuruShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
-  const [account, setAccount] = useState<GuruAccount>(GURU_DEMO_ACCOUNTS[0]);
-  const [selectedSubject, setSelectedSubject] = useState<string>(
-    GURU_DEMO_ACCOUNTS[0].subjects[0],
-  );
+  const [account, setAccount] = useState<GuruAccount>(DEFAULT_GURU_ACCOUNT);
+  const [selectedSubject, setSelectedSubject] = useState<string>("");
+  const [wajibGantiPassword, setWajibGantiPassword] = useState(false);
 
   useEffect(() => {
-    try {
-      const savedId = window.sessionStorage.getItem(GURU_STORAGE_KEY);
-      const found = GURU_DEMO_ACCOUNTS.find((a) => a.id === savedId);
-      if (found) {
-        const frame = window.requestAnimationFrame(() => {
-          setAccount(found);
-          setSelectedSubject(found.subjects[0]);
+    let active = true;
+    fetch("/api/auth/me", { cache: "no-store" })
+      .then(async (res) => {
+        if (!active) return;
+        if (res.status === 401 || res.status === 403) {
+          router.replace("/login");
+          return;
+        }
+        if (!res.ok) return;
+        const data = (await res.json()) as {
+          id: string;
+          email: string;
+          fullName: string;
+          initials: string;
+          subjects?: string[];
+          wajibGantiPassword: boolean;
+        };
+        if (!active) return;
+        const subjects = Array.isArray(data.subjects) ? data.subjects : [];
+        const roleLabel =
+          subjects.length > 0 ? `Guru • ${subjects.length} Mapel` : "Guru";
+        setAccount({
+          id: data.id,
+          roleLabel,
+          name: data.fullName || data.email,
+          email: data.email,
+          passwordDemo: "",
+          initials: data.initials || "GR",
+          subjects,
+          description: "",
         });
-        return () => window.cancelAnimationFrame(frame);
-      }
-    } catch {
-      // sessionStorage tidak tersedia
-    }
-  }, []);
+        setSelectedSubject(subjects[0] ?? "");
+        setWajibGantiPassword(Boolean(data.wajibGantiPassword));
+      })
+      .catch(() => {
+        // biarkan proxy menangani sesi saat navigasi berikutnya
+      });
+    return () => {
+      active = false;
+    };
+  }, [router]);
 
   const activeMenu =
     GURU_MENUS.find((m) =>
@@ -94,6 +128,14 @@ export function GuruShell({ children }: { children: ReactNode }) {
             {children}
           </main>
         </div>
+
+        <ForceChangePasswordModal
+          open={wajibGantiPassword}
+          email={account.email}
+          onSuccess={() => {
+            setWajibGantiPassword(false);
+          }}
+        />
       </div>
     </GuruContext.Provider>
   );

@@ -21,6 +21,7 @@ import {
   type GuruMenuItem,
   type GuruMenuKey,
 } from "@/lib/guru-data";
+import { createClient } from "@/lib/supabase/client";
 import { LogoutConfirmModal } from "./LogoutConfirmModal";
 
 function MenuIcon({ menuKey }: { menuKey: GuruMenuKey }) {
@@ -220,7 +221,9 @@ export function GuruSidebar({
       <LogoutConfirmModal
         open={logoutOpen}
         onCancel={() => setLogoutOpen(false)}
-        onConfirm={() => {
+        onConfirm={async () => {
+          const supabase = createClient();
+          await supabase.auth.signOut();
           try {
             window.sessionStorage.removeItem(GURU_STORAGE_KEY);
           } catch {
@@ -228,7 +231,8 @@ export function GuruSidebar({
           }
           setLogoutOpen(false);
           onCloseMobile();
-          router.push("/login");
+          router.replace("/login");
+          router.refresh();
         }}
       />
     </>
