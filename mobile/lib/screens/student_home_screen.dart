@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../core/exam_runtime.dart';
+import '../features/mascot/cat_controller.dart';
 import '../features/mascot/cat_overlay.dart';
 import '../features/mascot/surface_registry.dart';
 import '../features/student_exam/data/exam_repository.dart';
@@ -34,9 +35,8 @@ class StudentHomeScreen extends StatefulWidget {
 class _StudentHomeScreenState extends State<StudentHomeScreen> {
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   final GlobalKey _dashAppBarKey = GlobalKey();
-  final GlobalKey _subAppBarKey = GlobalKey();
+  final CatController _dashCatController = CatController();
   late StudentExamRepository _examRepo = MockStudentExamRepository();
-  int _tabIndex = 0;
   StudentExamStatus _examStatus = StudentExamStatus.idle;
   bool _hasScannedCard = false;
 
@@ -249,188 +249,91 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
   Widget build(BuildContext context) {
     final bottomPad = MediaQuery.paddingOf(context).bottom;
 
-    return PopScope(
-      canPop: _tabIndex == 0,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && _tabIndex != 0) {
-          setState(() => _tabIndex = 0);
-        }
-      },
-      child: Scaffold(
-        key: _scaffoldKey,
-        backgroundColor: AppColors.offWhite,
-        drawer: SaksiDrawer(
-          name: 'Budi Santoso',
-          subtitle1: 'NIS 202401045',
-          subtitle2: 'XII RPL 1',
-          variant: SaksiAvatarVariant.student,
-          onSelectProfile: () => setState(() => _tabIndex = 4),
-          onLogout: _logoutToLogin,
+    return Scaffold(
+      key: _scaffoldKey,
+      backgroundColor: AppColors.offWhite,
+      drawer: SaksiDrawer(
+        name: 'Budi Santoso',
+        subtitle1: 'NIS 202401045',
+        subtitle2: 'XII RPL 1',
+        variant: SaksiAvatarVariant.student,
+        onSelectProfile: () => _openSubPage(
+          title: 'Profile Siswa',
+          subtitle: 'Informasi akun & sekolah',
+          hideHeader: true,
+          child: _buildProfilePage(),
         ),
-        body: CatOverlayHost(
-          floorOffset: bottomPad + 14.0,
-          topVisibleKey: _tabIndex == 0 ? _dashAppBarKey : _subAppBarKey,
-          activeTab: _tabIndex,
-          isActive: _tabIndex != 1, // Sembunyikan/jeda saat tab ujian CBT (scan)
-          child: Stack(
-            children: [
-              const Positioned.fill(child: DashboardSoftBackdrop()),
-              Stack(
-                children: [
-                  if (_tabIndex != 0)
-                    Positioned(
-                      top: 0,
-                      left: 0,
-                      right: 0,
-                      height: MediaQuery.paddingOf(context).top + 186.0,
-                      child: const HeroHeaderBackdrop(),
-                    ),
-                  Positioned.fill(
-                    child: SingleChildScrollView(
-                      padding: EdgeInsets.only(
-                        top: _tabIndex == 0
-                            ? 0
-                            : MediaQuery.paddingOf(context).top + 140.0,
-                        bottom: bottomPad + 48.0,
-                      ),
-                      child: AnimatedSwitcher(
-                        duration: const Duration(milliseconds: 240),
-                        child: KeyedSubtree(
-                          key: ValueKey(_tabIndex),
-                          child: _buildBody(),
-                        ),
-                      ),
-                    ),
-                  ),
-                  if (_tabIndex != 0)
-                    Positioned(
-                      top: 0,
-                      left: 0,
-                      right: 0,
-                      child: ClipRect(
-                        child: SizedBox(
-                          height: MediaQuery.paddingOf(context).top + 132.0,
-                          child: Stack(
-                            children: [
-                              Positioned(
-                                top: 0,
-                                left: 0,
-                                right: 0,
-                                height:
-                                    MediaQuery.paddingOf(context).top + 186.0,
-                                child: const HeroHeaderBackdrop(),
-                              ),
-                              SafeArea(
-                                bottom: false,
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Container(
-                                      key: _subAppBarKey,
-                                      child: CapsuleAppBar(
-                                        onMenuPressed: () => _scaffoldKey
-                                            .currentState
-                                            ?.openDrawer(),
-                                        onNotificationPressed: () => _showSnack(
-                                          'Belum ada notifikasi baru.',
-                                        ),
-                                      ),
-                                    ),
-                                    Padding(
-                                      padding: const EdgeInsets.fromLTRB(
-                                        12,
-                                        2,
-                                        12,
-                                        6,
-                                      ),
-                                      child: Row(
-                                        children: [
-                                          IconButton(
-                                            onPressed: () =>
-                                                setState(() => _tabIndex = 0),
-                                            tooltip: 'Kembali ke Beranda',
-                                            style: IconButton.styleFrom(
-                                              backgroundColor: AppColors
-                                                  .pureWhite
-                                                  .withValues(alpha: 0.14),
-                                              minimumSize: const Size(34, 34),
-                                              tapTargetSize: MaterialTapTargetSize
-                                                  .shrinkWrap,
-                                              padding: EdgeInsets.zero,
-                                              shape: const CircleBorder(),
-                                            ),
-                                            icon: const Icon(
-                                              Icons.arrow_back_rounded,
-                                              color: AppColors.pureWhite,
-                                              size: 19,
-                                            ),
-                                          ),
-                                          Expanded(
-                                            child: Text(
-                                              _subPageTitle(),
-                                              textAlign: TextAlign.center,
-                                              style: const TextStyle(
-                                                fontSize: 17.5,
-                                                fontWeight: FontWeight.w800,
-                                                color: AppColors.pureWhite,
-                                                letterSpacing: 0.6,
-                                              ),
-                                            ),
-                                          ),
-                                          const SizedBox(width: 34),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
+        onLogout: _logoutToLogin,
+      ),
+      body: CatOverlayHost(
+        controller: _dashCatController,
+        floorOffset: bottomPad + 14.0,
+        topVisibleKey: _dashAppBarKey,
+        activeTab: 0,
+        child: Stack(
+          children: [
+            const Positioned.fill(child: DashboardSoftBackdrop()),
+            Positioned.fill(
+              child: SingleChildScrollView(
+                padding: EdgeInsets.only(bottom: bottomPad + 48.0),
+                child: _buildHomeDashboard(),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
   }
 
-  String _subPageTitle() {
-    switch (_tabIndex) {
-      case 1:
-        return 'UJIAN CBT';
-      case 2:
-        return 'JADWAL UJIAN';
-      case 3:
-        return 'HASIL UJIAN';
-      case 4:
-        return 'PROFILE SISWA';
-      default:
-        return '';
-    }
-  }
-
-  Widget _buildBody() {
-    switch (_tabIndex) {
-      case 0:
-        return _buildHomeDashboard();
-      case 1:
-        return _buildExamScanPage();
-      case 2:
-        return StudentScheduleView(futureSchedules: _schedulesFuture);
-      case 3:
-        return StudentResultsView(futureResults: _resultsFuture);
-      default:
-        return _buildProfilePage();
-    }
+  Future<void> _openSubPage({
+    required String title,
+    required String subtitle,
+    required Widget child,
+    bool hideHeader = false,
+  }) async {
+    final startX = _dashCatController.x;
+    final startY = _dashCatController.y;
+    final startDir = _dashCatController.dir;
+    final startState = _dashCatController.state;
+    await Navigator.of(context).push<void>(
+      PageRouteBuilder<void>(
+        transitionDuration: const Duration(milliseconds: 220),
+        reverseTransitionDuration: const Duration(milliseconds: 200),
+        pageBuilder: (context, animation, secondaryAnimation) =>
+            _StudentSubPageShell(
+          title: title,
+          subtitle: subtitle,
+          hideHeader: hideHeader,
+          initialCatX: startX,
+          initialCatY: startY,
+          initialCatDir: startDir,
+          initialCatState: startState,
+          onCatExit: (x, y, dir, st) {
+            if (!mounted) return;
+            _dashCatController.syncFrom(
+              startX: x,
+              startY: y,
+              facingDir: dir,
+              prevState: st,
+            );
+          },
+          child: child,
+        ),
+        transitionsBuilder: (context, animation, secondaryAnimation, page) =>
+            FadeTransition(
+          opacity: CurvedAnimation(
+            parent: animation,
+            curve: Curves.easeOutCubic,
+          ),
+          child: page,
+        ),
+      ),
+    );
   }
 
   Widget _buildHomeDashboard() {
     final topPad = MediaQuery.paddingOf(context).top;
-    final heroHeight = topPad + 286.0;
+    final heroHeight = topPad + 306.0;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -457,7 +360,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
                                 _showSnack('Belum ada notifikasi baru.'),
                           ),
                         ),
-                        const SizedBox(height: 18),
+                        const SizedBox(height: 16),
                         Container(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 14,
@@ -481,7 +384,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
                             ),
                           ),
                         ),
-                        const SizedBox(height: 8),
+                        const SizedBox(height: 14),
                         const Text(
                           'BUDI SANTOSO',
                           style: TextStyle(
@@ -491,7 +394,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
                             letterSpacing: 0.5,
                           ),
                         ),
-                        const SizedBox(height: 10),
+                        const SizedBox(height: 16),
                         Wrap(
                           alignment: WrapAlignment.center,
                           spacing: 10,
@@ -576,7 +479,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
 
             // Grid Menu 3×2 menumpuk di bawah gelombang pastel
             Padding(
-              padding: EdgeInsets.fromLTRB(16, topPad + 232, 16, 0),
+              padding: EdgeInsets.fromLTRB(16, topPad + 254, 16, 0),
               child: Column(
                 children: [
                   Row(
@@ -586,12 +489,16 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
                           id: 'student_tile_ujian',
                           tabIndex: 0,
                           child: _GridMenuTile(
-                            icon: Icons.qr_code_scanner_rounded,
+                            icon: Icons.assignment_rounded,
                             label: 'Ujian CBT',
-                            iconColor: AppColors.darkNavy,
-                            iconBg: AppColors.pastelTurquoise,
+                            iconColor: AppColors.deepBlue,
+                            iconBg: AppColors.lightAqua,
                             highlight: true,
-                            onTap: () => setState(() => _tabIndex = 1),
+                            onTap: () => _openSubPage(
+                              title: 'Ujian CBT',
+                              subtitle: 'Scan kartu & mulai ujian',
+                              child: _buildExamScanPage(),
+                            ),
                           ),
                         ),
                       ),
@@ -605,7 +512,13 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
                             label: 'Jadwal',
                             iconColor: AppColors.deepBlue,
                             iconBg: AppColors.lightAqua,
-                            onTap: () => setState(() => _tabIndex = 2),
+                            onTap: () => _openSubPage(
+                              title: 'Jadwal Ujian',
+                              subtitle: 'Agenda ujian mingguanmu',
+                              child: StudentScheduleView(
+                                futureSchedules: _schedulesFuture,
+                              ),
+                            ),
                           ),
                         ),
                       ),
@@ -617,8 +530,8 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
                           child: _GridMenuTile(
                             icon: Icons.menu_book_rounded,
                             label: 'Kisi-kisi',
-                            iconColor: AppColors.darkNavy,
-                            iconBg: AppColors.paleCyan,
+                            iconColor: AppColors.deepBlue,
+                            iconBg: AppColors.lightAqua,
                             onTap: () => Navigator.of(context).push(
                               MaterialPageRoute<void>(
                                 builder: (_) => StudentBlueprintsScreen(
@@ -642,9 +555,15 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
                           child: _GridMenuTile(
                             icon: Icons.bar_chart_rounded,
                             label: 'Hasil Ujian',
-                            iconColor: AppColors.coralRed,
-                            iconBg: AppColors.coralRed.withValues(alpha: 0.12),
-                            onTap: () => setState(() => _tabIndex = 3),
+                            iconColor: AppColors.deepBlue,
+                            iconBg: AppColors.lightAqua,
+                            onTap: () => _openSubPage(
+                              title: 'Hasil Ujian',
+                              subtitle: 'Rekap nilai ujian yang diumumkan',
+                              child: StudentResultsView(
+                                futureResults: _resultsFuture,
+                              ),
+                            ),
                           ),
                         ),
                       ),
@@ -657,8 +576,13 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
                             icon: Icons.person_rounded,
                             label: 'Profile',
                             iconColor: AppColors.deepBlue,
-                            iconBg: AppColors.softAqua.withValues(alpha: 0.7),
-                            onTap: () => setState(() => _tabIndex = 4),
+                            iconBg: AppColors.lightAqua,
+                            onTap: () => _openSubPage(
+                              title: 'Profile Siswa',
+                              subtitle: 'Informasi akun & sekolah',
+                              hideHeader: true,
+                              child: _buildProfilePage(),
+                            ),
                           ),
                         ),
                       ),
@@ -670,8 +594,8 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
                           child: _GridMenuTile(
                             icon: Icons.settings_rounded,
                             label: 'Pengaturan',
-                            iconColor: AppColors.mutedTeal,
-                            iconBg: AppColors.offWhite,
+                            iconColor: AppColors.deepBlue,
+                            iconBg: AppColors.lightAqua,
                             onTap: () => showAppSettingsSheet(context),
                           ),
                         ),
@@ -843,63 +767,155 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
   Widget _buildExamScanPage() {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(24),
-        decoration: BoxDecoration(
-          color: AppColors.pureWhite,
-          borderRadius: BorderRadius.circular(22),
-          border: Border.all(color: AppColors.borderLight),
-        ),
-        child: Column(
-          children: [
-            Container(
-              width: 82,
-              height: 82,
-              decoration: BoxDecoration(
-                color: AppColors.pastelTurquoise,
-                borderRadius: BorderRadius.circular(24),
+      child: Column(
+        children: [
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(22),
+            decoration: BoxDecoration(
+              color: AppColors.pureWhite,
+              borderRadius: BorderRadius.circular(22),
+              border: Border.all(
+                color: AppColors.softAqua.withValues(alpha: 0.9),
               ),
-              child: const Icon(
-                Icons.qr_code_scanner_rounded,
-                size: 42,
-                color: AppColors.darkNavy,
+              boxShadow: [
+                BoxShadow(
+                  color: AppColors.darkNavy.withValues(alpha: 0.08),
+                  blurRadius: 16,
+                  offset: const Offset(0, 6),
+                ),
+              ],
+            ),
+            child: Column(
+              children: [
+                Container(
+                  width: 78,
+                  height: 78,
+                  decoration: BoxDecoration(
+                    color: AppColors.pastelTurquoise.withValues(alpha: 0.75),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    _hasScannedCard
+                        ? Icons.verified_rounded
+                        : Icons.qr_code_scanner_rounded,
+                    size: 38,
+                    color: AppColors.darkNavy,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  _hasScannedCard ? 'Scan QR Pengawas' : 'Scan Kartu Ujian',
+                  style: const TextStyle(
+                    fontSize: 19,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.darkNavy,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  _hasScannedCard
+                      ? 'Kartu sudah terverifikasi. Sekarang scan QR yang ditampilkan pengawas ruangan.'
+                      : 'Arahkan kamera ke QR pada kartu ujianmu untuk masuk ke ruang ujian.',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    height: 1.45,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 18),
+                ElevatedButton.icon(
+                  onPressed: _startExamEntryFlow,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.darkNavy,
+                    minimumSize: const Size(double.infinity, 48),
+                  ),
+                  icon: const Icon(Icons.camera_alt_outlined, size: 19),
+                  label: Text(
+                    _hasScannedCard
+                        ? 'Scan QR Pengawas'
+                        : 'Buka Kamera Scan Kartu',
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+
+          // Alur langkah masuk ujian (jelas & informatif)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              color: AppColors.pureWhite,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(
+                color: AppColors.softAqua.withValues(alpha: 0.85),
               ),
             ),
-            const SizedBox(height: 16),
-            const Text(
-              'Scan Kartu Ujian',
-              style: TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.w800,
-                color: AppColors.darkNavy,
-              ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Alur Masuk Ujian',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.darkNavy,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                _EntryStepRow(
+                  number: '1',
+                  title: 'Scan Kartu Ujian',
+                  subtitle: 'Verifikasi identitas peserta milikmu',
+                  done: _hasScannedCard,
+                  active: !_hasScannedCard,
+                ),
+                const SizedBox(height: 10),
+                _EntryStepRow(
+                  number: '2',
+                  title: 'Scan QR Pengawas',
+                  subtitle: 'Konfirmasi kehadiran di ruang ujian',
+                  done: false,
+                  active: _hasScannedCard,
+                ),
+                const SizedBox(height: 10),
+                const _EntryStepRow(
+                  number: '3',
+                  title: 'Tata Tertib & Mulai',
+                  subtitle: 'Baca ketentuan lalu mulai mengerjakan',
+                  done: false,
+                  active: false,
+                ),
+              ],
             ),
-            const SizedBox(height: 8),
-            const Text(
-              'Arahkan kamera ke QR kartu ujianmu untuk masuk ke ruang ujian (F-057).',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 13.5,
-                height: 1.45,
-                color: AppColors.textSecondary,
-              ),
+          ),
+          const SizedBox(height: 14),
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 6),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.wb_sunny_outlined,
+                  size: 16,
+                  color: AppColors.mutedTeal,
+                ),
+                SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Pastikan pencahayaan cukup dan kode QR terlihat jelas di layar.',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 20),
-            ElevatedButton.icon(
-              onPressed: _startExamEntryFlow,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.darkNavy,
-              ),
-              icon: const Icon(Icons.camera_alt_outlined, size: 19),
-              label: Text(
-                _hasScannedCard
-                    ? 'Scan QR Pengawas'
-                    : 'Buka Kamera Scan Kartu',
-              ),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -938,12 +954,12 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
         ),
       ],
       canLogout: _canLogout,
+      onBack: () => Navigator.of(context).maybePop(),
       onChangePassword: () => Navigator.of(context).push(
         MaterialPageRoute<void>(
           builder: (_) => const ChangePasswordScreen(),
         ),
       ),
-      onOpenSettings: () => showAppSettingsSheet(context),
       onLogout: _logoutToLogin,
     );
   }
@@ -1077,6 +1093,285 @@ class _StatusBox extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Shell halaman penuh konsisten seperti `Kisi-kisi Ujian` & `Pengaturan Aplikasi`
+/// agar semua menu memiliki efek transisi `MaterialPageRoute` yang sama halus.
+/// Maskot kucing tetap menemani di halaman non-ujian (Jadwal, Hasil, Profile).
+class _StudentSubPageShell extends StatefulWidget {
+  const _StudentSubPageShell({
+    required this.title,
+    required this.subtitle,
+    required this.child,
+    this.hideHeader = false,
+    this.initialCatX,
+    this.initialCatY,
+    this.initialCatDir = 1,
+    this.initialCatState = CatState.sit,
+    this.onCatExit,
+  });
+
+  final String title;
+  final String subtitle;
+  final Widget child;
+  final bool hideHeader;
+  final double? initialCatX;
+  final double? initialCatY;
+  final int initialCatDir;
+  final CatState initialCatState;
+  final void Function(double x, double y, int dir, CatState state)? onCatExit;
+
+  @override
+  State<_StudentSubPageShell> createState() => _StudentSubPageShellState();
+}
+
+class _StudentSubPageShellState extends State<_StudentSubPageShell> {
+  late final CatController _subCatController = CatController();
+  bool _reportedExit = false;
+
+  void _reportCatExit() {
+    if (_reportedExit || widget.title == 'Ujian CBT') return;
+    _reportedExit = true;
+    widget.onCatExit?.call(
+      _subCatController.x,
+      _subCatController.y,
+      _subCatController.dir,
+      _subCatController.state,
+    );
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    final x = widget.initialCatX;
+    final y = widget.initialCatY;
+    if (x != null && y != null && widget.title != 'Ujian CBT') {
+      _subCatController.syncFrom(
+        startX: x,
+        startY: y,
+        facingDir: widget.initialCatDir,
+        prevState: widget.initialCatState,
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _reportCatExit();
+    _subCatController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final topPad = MediaQuery.paddingOf(context).top;
+    final bottomPad = MediaQuery.paddingOf(context).bottom;
+    final headerHeight = topPad + 72.0;
+    final showCat = widget.title != 'Ujian CBT';
+    final isFullWhite = widget.hideHeader;
+
+    return PopScope(
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) _reportCatExit();
+      },
+      child: Scaffold(
+      backgroundColor: isFullWhite ? AppColors.pureWhite : AppColors.offWhite,
+      body: CatOverlayHost(
+        controller: _subCatController,
+        floorOffset: bottomPad + 14.0,
+        isActive: showCat,
+        child: Stack(
+          children: [
+            if (!isFullWhite)
+              const Positioned.fill(child: DashboardSoftBackdrop()),
+
+            // Gelombang header lembut di belakang kartu pertama
+            if (!isFullWhite)
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                height: topPad + 148.0,
+                child: const HeroHeaderBackdrop(),
+              ),
+
+            Positioned.fill(
+              child: SingleChildScrollView(
+                padding: EdgeInsets.fromLTRB(
+                  0,
+                  isFullWhite ? 0 : headerHeight + 12.0,
+                  0,
+                  bottomPad + 48.0,
+                ),
+                child: widget.child,
+              ),
+            ),
+
+            // Header solid ter-clip (hanya jika tidak memakai banner sendiri)
+            if (!isFullWhite)
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                child: ClipRect(
+                  child: SizedBox(
+                    height: headerHeight,
+                    child: Stack(
+                      children: [
+                        Positioned(
+                          top: 0,
+                          left: 0,
+                          right: 0,
+                          height: topPad + 148.0,
+                          child: const HeroHeaderBackdrop(),
+                        ),
+                        SafeArea(
+                          bottom: false,
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(12, 8, 16, 8),
+                            child: Row(
+                              children: [
+                                IconButton(
+                                  onPressed: () {
+                                    _reportCatExit();
+                                    Navigator.of(context).pop();
+                                  },
+                                  tooltip: 'Kembali',
+                                  style: IconButton.styleFrom(
+                                    backgroundColor: AppColors.pureWhite
+                                        .withValues(alpha: 0.14),
+                                    minimumSize: const Size(38, 38),
+                                    tapTargetSize:
+                                        MaterialTapTargetSize.shrinkWrap,
+                                    padding: EdgeInsets.zero,
+                                    shape: const CircleBorder(),
+                                  ),
+                                  icon: const Icon(
+                                    Icons.arrow_back_rounded,
+                                    color: AppColors.pureWhite,
+                                    size: 20,
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        widget.title,
+                                        style: const TextStyle(
+                                          fontSize: 17.5,
+                                          fontWeight: FontWeight.w800,
+                                          color: AppColors.pureWhite,
+                                        ),
+                                      ),
+                                      Text(
+                                        widget.subtitle,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontSize: 12,
+                                          color: AppColors.pastelTurquoise,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+      ),
+    );
+  }
+}
+
+class _EntryStepRow extends StatelessWidget {
+  const _EntryStepRow({
+    required this.number,
+    required this.title,
+    required this.subtitle,
+    required this.done,
+    required this.active,
+  });
+
+  final String number;
+  final String title;
+  final String subtitle;
+  final bool done;
+  final bool active;
+
+  @override
+  Widget build(BuildContext context) {
+    final Color circleBg = done
+        ? AppColors.mutedTeal
+        : active
+            ? AppColors.darkNavy
+            : AppColors.lightAqua;
+    final Color circleFg = (done || active)
+        ? AppColors.pureWhite
+        : AppColors.textSecondary;
+
+    return Row(
+      children: [
+        Container(
+          width: 28,
+          height: 28,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: circleBg,
+            shape: BoxShape.circle,
+          ),
+          child: done
+              ? const Icon(Icons.check_rounded, size: 16, color: AppColors.pureWhite)
+              : Text(
+                  number,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w800,
+                    color: circleFg,
+                  ),
+                ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w700,
+                  color: active || done
+                      ? AppColors.darkNavy
+                      : AppColors.textSecondary,
+                ),
+              ),
+              Text(
+                subtitle,
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: AppColors.textSecondary,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

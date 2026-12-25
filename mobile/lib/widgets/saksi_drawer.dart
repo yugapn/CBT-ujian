@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import '../features/mascot/mascot_settings.dart';
+import '../screens/change_password_screen.dart';
 import '../theme/app_colors.dart';
-import 'force_change_password_dialog.dart';
+import 'organic_backdrop.dart';
 import 'saksi_avatar.dart';
 
-/// Drawer samping bergaya Sekolahan.id dengan palet warna SaksiUjian
-/// dan avatar kucing hitam (black cat).
+/// Drawer samping SaksiUjian yang bersih dan natural (tanpa tumpukan kotak).
 class SaksiDrawer extends StatelessWidget {
   const SaksiDrawer({
     super.key,
@@ -27,131 +27,142 @@ class SaksiDrawer extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isProctor = variant == SaksiAvatarVariant.proctor;
+    final topPad = MediaQuery.paddingOf(context).top;
 
     return Drawer(
-      backgroundColor: AppColors.offWhite,
+      backgroundColor: AppColors.pureWhite,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.horizontal(right: Radius.circular(24)),
       ),
       child: Column(
         children: [
-          // Header Dark Navy ala Sekolahan.id
-          Container(
-            width: double.infinity,
-            padding: EdgeInsets.fromLTRB(
-              20,
-              MediaQuery.paddingOf(context).top + 20,
-              20,
-              22,
+          // Header ilustratif menyatu dengan HeroHeaderBackdrop
+          ClipRRect(
+            borderRadius: const BorderRadius.only(
+              topRight: Radius.circular(24),
             ),
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: isProctor
-                    ? const [AppColors.navyDark, AppColors.navyBlue]
-                    : const [AppColors.darkNavy, AppColors.deepBlue],
+            child: SizedBox(
+              width: double.infinity,
+              child: Stack(
+                children: [
+                  Positioned.fill(
+                    child: HeroHeaderBackdrop(isProctor: isProctor),
+                  ),
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      20,
+                      topPad + 22,
+                      20,
+                      30,
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        // Foto profil placeholder dengan ring putih lembut
+                        Container(
+                          padding: const EdgeInsets.all(3),
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: AppColors.pureWhite.withValues(alpha: 0.9),
+                          ),
+                          child: Container(
+                            width: 56,
+                            height: 56,
+                            decoration: const BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: AppColors.pastelTurquoise,
+                            ),
+                            child: const Icon(
+                              Icons.person_rounded,
+                              size: 34,
+                              color: AppColors.deepBlue,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w800,
+                                  color: AppColors.pureWhite,
+                                ),
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                '$subtitle2 • $subtitle1',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: AppColors.pastelTurquoise.withValues(
+                                    alpha: 0.92,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Text(
-                  name.toUpperCase(),
-                  textAlign: TextAlign.right,
-                  style: const TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.pureWhite,
-                    letterSpacing: 0.3,
-                  ),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  subtitle1,
-                  textAlign: TextAlign.right,
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    color: AppColors.pastelTurquoise.withValues(alpha: 0.92),
-                  ),
-                ),
-                Text(
-                  subtitle2,
-                  textAlign: TextAlign.right,
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.pastelTurquoise.withValues(alpha: 0.92),
-                  ),
-                ),
-                const SizedBox(height: 14),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: Container(
-                    padding: const EdgeInsets.all(3),
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: AppColors.pureWhite.withValues(alpha: 0.2),
-                    ),
-                    child: ClipOval(
-                      child: SaksiAvatar(
-                        size: 62,
-                        variant: variant,
-                        showFrame: false,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
             ),
           ),
 
-          // Daftar Menu Drawer (Profil, Ubah Password, Kontak, Log Out)
+          // Daftar menu datar, lapang, dan natural
           Expanded(
             child: ListView(
-              padding: const EdgeInsets.symmetric(vertical: 8),
+              padding: const EdgeInsets.symmetric(vertical: 10),
               children: [
                 _DrawerMenuItem(
-                  icon: Icons.person_rounded,
+                  icon: Icons.person_outline_rounded,
                   label: 'Profil',
                   onTap: () {
                     Navigator.of(context).pop();
                     onSelectProfile();
                   },
                 ),
-                const Divider(
-                  height: 1,
-                  indent: 16,
-                  endIndent: 16,
-                  color: AppColors.borderLight,
-                ),
                 _DrawerMenuItem(
-                  icon: Icons.lock_rounded,
+                  icon: Icons.lock_outline_rounded,
                   label: 'Ubah Password',
                   onTap: () {
                     Navigator.of(context).pop();
-                    showForceChangePasswordDialog(context);
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const ChangePasswordScreen(),
+                      ),
+                    );
                   },
                 ),
-                const Divider(
-                  height: 1,
-                  indent: 16,
-                  endIndent: 16,
-                  color: AppColors.borderLight,
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+                  child: Divider(height: 1, color: AppColors.borderLight),
                 ),
                 ListenableBuilder(
                   listenable: MascotSettings.instance,
                   builder: (context, _) {
                     return SwitchListTile(
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 20,
+                        vertical: 2,
+                      ),
                       secondary: const Icon(
-                        Icons.pets_rounded,
+                        Icons.pets_outlined,
                         color: AppColors.deepBlue,
-                        size: 21,
+                        size: 22,
                       ),
                       title: const Text(
                         'Maskot Kucing',
                         style: TextStyle(
-                          fontSize: 14,
+                          fontSize: 14.5,
                           fontWeight: FontWeight.w600,
                           color: AppColors.darkNavy,
                         ),
@@ -159,32 +170,22 @@ class SaksiDrawer extends StatelessWidget {
                       value: MascotSettings.instance.enabled,
                       activeThumbColor: AppColors.pureWhite,
                       activeTrackColor: AppColors.deepBlue,
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 20,
-                        vertical: 0,
-                      ),
                       onChanged: (val) =>
                           MascotSettings.instance.setEnabled(val),
                     );
                   },
                 ),
-                const Divider(
-                  height: 1,
-                  indent: 16,
-                  endIndent: 16,
-                  color: AppColors.borderLight,
-                ),
                 _DrawerMenuItem(
-                  icon: Icons.support_agent_rounded,
+                  icon: Icons.headset_mic_outlined,
                   label: 'Kontak Admin',
                   onTap: () {
                     Navigator.of(context).pop();
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
                         content: const Text(
-                          'Kendala akun atau reset password? Hubungi admin sekolah.',
+                          'Silakan hubungi pengawas atau admin ruang ujian.',
                         ),
-                        backgroundColor: AppColors.deepBlue,
+                        backgroundColor: AppColors.darkNavy,
                         behavior: SnackBarBehavior.floating,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12),
@@ -193,17 +194,28 @@ class SaksiDrawer extends StatelessWidget {
                     );
                   },
                 ),
-                const Divider(
-                  height: 1,
-                  indent: 16,
-                  endIndent: 16,
-                  color: AppColors.borderLight,
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+                  child: Divider(height: 1, color: AppColors.borderLight),
                 ),
-                _DrawerMenuItem(
-                  icon: Icons.logout_rounded,
-                  label: 'Log Out',
-                  iconColor: AppColors.coralRed,
-                  textColor: AppColors.coralRed,
+                ListTile(
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 2,
+                  ),
+                  leading: const Icon(
+                    Icons.logout_rounded,
+                    color: AppColors.coralRed,
+                    size: 22,
+                  ),
+                  title: const Text(
+                    'Keluar',
+                    style: TextStyle(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.coralRed,
+                    ),
+                  ),
                   onTap: () {
                     Navigator.of(context).pop();
                     onLogout();
@@ -213,20 +225,20 @@ class SaksiDrawer extends StatelessWidget {
             ),
           ),
 
-          // Footer versi aplikasi ala Sekolahan.id
+          // Footer versi minimal
           Padding(
             padding: EdgeInsets.fromLTRB(
-              16,
-              12,
-              16,
-              MediaQuery.paddingOf(context).bottom + 18,
+              20,
+              8,
+              20,
+              MediaQuery.paddingOf(context).bottom + 14,
             ),
             child: const Text(
-              'SaksiUjian • Versi 1.0.0',
+              'SaksiUjian · Versi 1.0.0',
               style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
+                fontSize: 11.5,
                 color: AppColors.gray,
+                fontWeight: FontWeight.w500,
               ),
             ),
           ),
@@ -241,29 +253,25 @@ class _DrawerMenuItem extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.onTap,
-    this.iconColor = AppColors.deepBlue,
-    this.textColor = AppColors.darkNavy,
   });
 
   final IconData icon;
   final String label;
   final VoidCallback onTap;
-  final Color iconColor;
-  final Color textColor;
 
   @override
   Widget build(BuildContext context) {
     return ListTile(
-      leading: Icon(icon, color: iconColor, size: 21),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 2),
+      leading: Icon(icon, size: 22, color: AppColors.deepBlue),
       title: Text(
         label,
-        style: TextStyle(
-          fontSize: 14,
+        style: const TextStyle(
+          fontSize: 14.5,
           fontWeight: FontWeight.w600,
-          color: textColor,
+          color: AppColors.darkNavy,
         ),
       ),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 2),
       onTap: onTap,
     );
   }

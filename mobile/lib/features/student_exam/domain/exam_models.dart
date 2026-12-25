@@ -129,11 +129,13 @@ class ExamOption {
     required this.id,
     required this.label,
     required this.text,
+    this.imageUrl,
   });
 
   final String id;
   final String label;
   final String text;
+  final String? imageUrl;
 }
 
 /// Soal yang dikirim ke HP siswa — TIDAK pernah mengandung kunci jawaban (F-036).

@@ -213,6 +213,60 @@ class CatController extends ChangeNotifier {
   bool _initialized = false;
   double _topVisibleY = 0.0;
 
+  /// Salin posisi, arah & perilaku kucing dari halaman sebelumnya agar saat
+  /// pindah halaman kucing TIDAK otomatis duduk siap / teleport:
+  /// - Jika sedang tinggi di atas kartu/manjat -> jatuh mulus ke bawah.
+  /// - Jika sudah di lantai -> lanjutkan perilaku alaminya (jalan/tidur/groom/dst).
+  void syncFrom({
+    required double startX,
+    required double startY,
+    required int facingDir,
+    required CatState prevState,
+  }) {
+    _initialized = true;
+    x = startX;
+    y = startY;
+    dir = facingDir == 0 ? 1 : facingDir;
+    _goal = null;
+    _pendingAction = null;
+
+    final isHighUp = prevState == CatState.climb ||
+        prevState == CatState.hang ||
+        prevState == CatState.pull ||
+        prevState == CatState.fall ||
+        prevState == CatState.jump ||
+        startY < _floor.top - 18.0;
+
+    if (isHighUp) {
+      _currentSurface = null;
+      _startFall(dir * 20.0);
+    } else {
+      _currentSurface = _floor;
+      y = _floor.top;
+      if (prevState == CatState.sleep ||
+          prevState == CatState.groom ||
+          prevState == CatState.stretch) {
+        _setState(prevState, 2.5 + _rng.nextDouble() * 2.0);
+      } else {
+        think();
+      }
+    }
+  }
+
+  /// Helper lama untuk kompatibilitas mundur.
+  void seedFallingFrom({
+    required double startX,
+    required double startY,
+    required int facingDir,
+  }) {
+    syncFrom(
+      startX: startX,
+      startY: startY,
+      facingDir: facingDir,
+      prevState: CatState.fall,
+    );
+  }
+
   /// Sinkronkan daftar permukaan & ukuran layar (mis. saat scroll / rotasi).
   void updateSurfaces({
     required List<CatPlatform> newSurfaces,

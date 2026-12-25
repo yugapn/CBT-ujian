@@ -5,6 +5,7 @@ import '../../../core/exam_runtime.dart';
 import '../../../theme/app_colors.dart';
 import '../../../widgets/organic_backdrop.dart';
 import '../../exam_security/exam_security_service.dart';
+import '../../settings/app_settings.dart';
 import '../data/exam_repository.dart';
 import '../domain/exam_models.dart';
 
@@ -386,14 +387,20 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
         now.isBefore(sch.endTime);
 
     String statusText = 'Tidak ada ujian';
+    String buttonLabel = 'Mulai Ujian';
     if (sch != null) {
       if (now.isBefore(sch.startTime)) {
         statusText =
-            'Mapel ${sch.subjectName} mulai pukul ${_fmtHm(sch.startTime)}';
+            'Mulai pukul ${_fmtHm(sch.startTime)} – ${_fmtHm(sch.endTime)}';
+        buttonLabel = 'Belum Waktunya';
       } else if (!now.isBefore(sch.endTime)) {
-        statusText = 'Waktu ujian sudah berakhir';
+        statusText =
+            'Waktu ujian sudah berakhir (${_fmtHm(sch.startTime)} – ${_fmtHm(sch.endTime)})';
+        buttonLabel = 'Waktu Berakhir';
       } else {
-        statusText = 'Ujian aktif • Selesai pukul ${_fmtHm(sch.endTime)}';
+        statusText =
+            'Mulai pukul ${_fmtHm(sch.startTime)} • Selesai ${_fmtHm(sch.endTime)}';
+        buttonLabel = 'Mulai Ujian';
       }
     }
 
@@ -781,7 +788,7 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
                               ),
                             )
                           : const Icon(Icons.play_arrow_rounded, size: 22),
-                      label: const Text('Mulai Ujian'),
+                      label: Text(buttonLabel),
                     ),
                   ),
                 ],
@@ -878,6 +885,72 @@ class _ExamSessionScreenState extends State<ExamSessionScreen>
   int _violationCount = 0;
   bool _lockLostOverlay = false;
   DateTime? _leftAppAt;
+  double _questionZoom = AppSettings.instance.largeExamText ? 1.2 : 1.0;
+
+  void _changeZoom(double delta) {
+    setState(() {
+      _questionZoom = (_questionZoom + delta).clamp(0.85, 1.60);
+    });
+  }
+
+  void _openImagePreview(String imageUrl) {
+    showDialog<void>(
+      context: context,
+      builder: (dialogCtx) => Dialog(
+        backgroundColor: AppColors.pureWhite,
+        insetPadding: const EdgeInsets.all(16),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 8, 4),
+              child: Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Pratinjau Gambar',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.darkNavy,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () => Navigator.of(dialogCtx).pop(),
+                    icon: const Icon(Icons.close_rounded),
+                  ),
+                ],
+              ),
+            ),
+            SizedBox(
+              height: 300,
+              width: double.infinity,
+              child: InteractiveViewer(
+                minScale: 1,
+                maxScale: 4,
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: _ExamMediaView(url: imageUrl, height: 260),
+                ),
+              ),
+            ),
+            const Padding(
+              padding: EdgeInsets.only(bottom: 12),
+              child: Text(
+                'Cubit atau geser gambar untuk memperbesar',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  color: AppColors.textSecondary,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   @override
   void initState() {
@@ -1032,6 +1105,69 @@ class _ExamSessionScreenState extends State<ExamSessionScreen>
   Future<void> _confirmSubmit() async {
     final total = widget.session.questions.length;
     final unanswered = total - _answers.length;
+    final doubtfulCount = _doubtful.length;
+
+    // Validasi manual: wajib jawab semua soal & tidak ada yang masih ragu-ragu.
+    // (Saat waktu habis, _handleTimeExpired tetap otomatis mengumpulkan semua jawaban.)
+    if (unanswered > 0 || doubtfulCount > 0) {
+      final parts = <String>[];
+      if (unanswered > 0) parts.add('$unanswered soal belum dijawab');
+      if (doubtfulCount > 0) {
+        parts.add('$doubtfulCount soal masih ditandai ragu-ragu');
+      }
+      final openGrid = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          backgroundColor: AppColors.pureWhite,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
+          title: const Row(
+            children: [
+              Icon(
+                Icons.warning_amber_rounded,
+                color: AppColors.coralRed,
+                size: 24,
+              ),
+              SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Belum Bisa Dikumpulkan',
+                  style: TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.darkNavy,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          content: Text(
+            'Masih ada ${parts.join(' dan ')}.\n\n'
+            'Pastikan semua soal sudah dijawab dan tanda ragu-ragu dilepas sebelum mengumpulkan.',
+            style: const TextStyle(color: AppColors.textSecondary, height: 1.45),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: const Text('Kembali'),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.of(context).pop(true),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.darkNavy,
+                minimumSize: const Size(136, 42),
+              ),
+              child: const Text('Lihat Daftar Soal'),
+            ),
+          ],
+        ),
+      );
+      if (openGrid == true && mounted) {
+        _showQuestionGridSheet();
+      }
+      return;
+    }
 
     final confirmed = await showDialog<bool>(
       context: context,
@@ -1045,11 +1181,10 @@ class _ExamSessionScreenState extends State<ExamSessionScreen>
             color: AppColors.darkNavy,
           ),
         ),
-        content: Text(
-          unanswered > 0
-              ? 'Apakah anda yakin ingin menyelesaikan ujian?\n\nMasih ada $unanswered soal yang belum dijawab.'
-              : 'Apakah anda yakin ingin menyelesaikan ujian?\n\nSemua soal sudah dijawab.',
-          style: const TextStyle(color: AppColors.textSecondary, height: 1.4),
+        content: const Text(
+          'Semua soal sudah dijawab dan tidak ada yang ragu-ragu.\n\n'
+          'Apakah kamu yakin ingin mengumpulkan ujian sekarang?',
+          style: TextStyle(color: AppColors.textSecondary, height: 1.4),
         ),
         actions: [
           TextButton(
@@ -1139,9 +1274,6 @@ class _ExamSessionScreenState extends State<ExamSessionScreen>
 
   Future<void> _showQuestionGridSheet() {
     final total = widget.session.questions.length;
-    final answeredCount = _answers.length;
-    final doubtCount = _doubtful.length;
-    final emptyCount = total - answeredCount;
 
     return showModalBottomSheet<void>(
       context: context,
@@ -1192,35 +1324,7 @@ class _ExamSessionScreenState extends State<ExamSessionScreen>
                       ),
                     ],
                   ),
-                  const SizedBox(height: 6),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _GridSummaryPill(
-                          label: 'Dijawab',
-                          value: '$answeredCount',
-                          color: AppColors.deepBlue,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: _GridSummaryPill(
-                          label: 'Ragu',
-                          value: '$doubtCount',
-                          color: const Color(0xFFF59E0B),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: _GridSummaryPill(
-                          label: 'Kosong',
-                          value: '$emptyCount',
-                          color: AppColors.textSecondary,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 10),
                   Flexible(
                     child: GridView.builder(
                       shrinkWrap: true,
@@ -1397,102 +1501,88 @@ class _ExamSessionScreenState extends State<ExamSessionScreen>
                     ),
                   ),
 
-                  // Navigasi nomor soal + tombol Daftar Soal (grid semua nomor)
+                  // Bar ringkas nomor soal + tombol Daftar Soal (cocok untuk ratusan soal)
                   Container(
-                    height: 56,
-                    color: AppColors.offWhite,
-                    padding: const EdgeInsets.only(right: 12),
-                    child: Row(
+                    color: AppColors.pureWhite,
+                    padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+                    child: Column(
                       children: [
-                        Expanded(
-                          child: ListView.separated(
-                            scrollDirection: Axis.horizontal,
-                            padding: const EdgeInsets.fromLTRB(16, 9, 10, 9),
-                            itemCount: widget.session.questions.length,
-                            separatorBuilder: (_, _) =>
-                                const SizedBox(width: 8),
-                            itemBuilder: (context, i) {
-                              final item = widget.session.questions[i];
-                              final answered = _answers.containsKey(item.id);
-                              final doubtful = _doubtful.contains(item.id);
-                              final active = i == _currentIndex;
-
-                              Color bg = AppColors.pureWhite;
-                              Color fg = AppColors.darkNavy;
-                              if (doubtful) {
-                                bg = const Color(0xFFF59E0B);
-                                fg = AppColors.pureWhite;
-                              } else if (answered) {
-                                bg = AppColors.deepBlue;
-                                fg = AppColors.pureWhite;
-                              }
-
-                              return InkWell(
-                                onTap: () => setState(() => _currentIndex = i),
-                                borderRadius: BorderRadius.circular(10),
-                                child: Container(
-                                  width: 38,
-                                  alignment: Alignment.center,
-                                  decoration: BoxDecoration(
-                                    color: bg,
-                                    borderRadius: BorderRadius.circular(10),
-                                    border: Border.all(
-                                      color: active
-                                          ? AppColors.coralRed
-                                          : AppColors.borderLight,
-                                      width: active ? 2 : 1,
-                                    ),
-                                  ),
-                                  child: Text(
-                                    '${item.number}',
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.w800,
-                                      color: fg,
-                                    ),
-                                  ),
-                                ),
-                              );
-                            },
-                          ),
-                        ),
-                        Material(
-                          color: AppColors.darkNavy,
-                          borderRadius: BorderRadius.circular(12),
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(12),
-                            onTap: _showQuestionGridSheet,
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 8,
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  const Icon(
-                                    Icons.grid_view_rounded,
-                                    size: 16,
-                                    color: AppColors.pureWhite,
-                                  ),
-                                  const SizedBox(width: 5),
                                   Text(
-                                    '${_answers.length}/${widget.session.questions.length}',
+                                    'Soal ${_currentIndex + 1} dari ${widget.session.questions.length}',
                                     style: const TextStyle(
-                                      fontSize: 12,
+                                      fontSize: 13.5,
                                       fontWeight: FontWeight.w800,
-                                      color: AppColors.pureWhite,
-                                      fontFeatures: [
-                                        FontFeature.tabularFigures(),
-                                      ],
+                                      color: AppColors.darkNavy,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 6),
+                                  ClipRRect(
+                                    borderRadius: BorderRadius.circular(99),
+                                    child: LinearProgressIndicator(
+                                      value: widget.session.questions.isEmpty
+                                          ? 0
+                                          : _answers.length /
+                                              widget.session.questions.length,
+                                      minHeight: 5,
+                                      backgroundColor: AppColors.lightAqua,
+                                      color: AppColors.deepBlue,
                                     ),
                                   ),
                                 ],
                               ),
                             ),
-                          ),
+                            const SizedBox(width: 14),
+                            Material(
+                              color: AppColors.darkNavy,
+                              borderRadius: BorderRadius.circular(12),
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(12),
+                                onTap: _showQuestionGridSheet,
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 8,
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const Icon(
+                                        Icons.grid_view_rounded,
+                                        size: 16,
+                                        color: AppColors.pureWhite,
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Text(
+                                        '${_answers.length}/${widget.session.questions.length}',
+                                        style: const TextStyle(
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w800,
+                                          color: AppColors.pureWhite,
+                                          fontFeatures: [
+                                            FontFeature.tabularFigures(),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),
+                  ),
+                  const Divider(
+                    height: 1,
+                    thickness: 1,
+                    color: AppColors.borderLight,
                   ),
 
                   // Isi soal & opsi
@@ -1513,24 +1603,126 @@ class _ExamSessionScreenState extends State<ExamSessionScreen>
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(
-                                  'Soal No. ${q.number}',
-                                  style: const TextStyle(
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: AppColors.mutedTeal,
-                                  ),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        'Soal No. ${q.number}',
+                                        style: const TextStyle(
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: AppColors.mutedTeal,
+                                        ),
+                                      ),
+                                    ),
+                                    // Kontrol Zoom khusus area soal (A- / % / A+)
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 4,
+                                        vertical: 2,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: AppColors.offWhite,
+                                        borderRadius: BorderRadius.circular(999),
+                                        border: Border.all(
+                                          color: AppColors.softAqua,
+                                        ),
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          _ZoomIconBtn(
+                                            icon: Icons.remove_rounded,
+                                            tooltip: 'Perkecil soal',
+                                            onTap: _questionZoom > 0.86
+                                                ? () => _changeZoom(-0.15)
+                                                : null,
+                                          ),
+                                          Padding(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 6,
+                                            ),
+                                            child: Text(
+                                              '${(_questionZoom * 100).round()}%',
+                                              style: const TextStyle(
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.w800,
+                                                color: AppColors.darkNavy,
+                                                fontFeatures: [
+                                                  FontFeature.tabularFigures(),
+                                                ],
+                                              ),
+                                            ),
+                                          ),
+                                          _ZoomIconBtn(
+                                            icon: Icons.add_rounded,
+                                            tooltip: 'Perbesar soal',
+                                            onTap: _questionZoom < 1.59
+                                                ? () => _changeZoom(0.15)
+                                                : null,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                                const SizedBox(height: 8),
+                                const SizedBox(height: 10),
                                 Text(
                                   q.text,
-                                  style: const TextStyle(
-                                    fontSize: 15.5,
+                                  style: TextStyle(
+                                    fontSize: 15.5 * _questionZoom,
                                     height: 1.5,
                                     fontWeight: FontWeight.w600,
                                     color: AppColors.darkNavy,
                                   ),
                                 ),
+                                if (q.imageUrl != null &&
+                                    q.imageUrl!.isNotEmpty) ...[
+                                  const SizedBox(height: 14),
+                                  GestureDetector(
+                                    onTap: () => _openImagePreview(q.imageUrl!),
+                                    child: Container(
+                                      width: double.infinity,
+                                      padding: const EdgeInsets.all(10),
+                                      decoration: BoxDecoration(
+                                        color: AppColors.offWhite,
+                                        borderRadius: BorderRadius.circular(14),
+                                        border: Border.all(
+                                          color: AppColors.softAqua,
+                                        ),
+                                      ),
+                                      child: Column(
+                                        children: [
+                                          _ExamMediaView(
+                                            url: q.imageUrl!,
+                                            height: 150 * _questionZoom,
+                                          ),
+                                          const SizedBox(height: 6),
+                                          const Row(
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.center,
+                                            children: [
+                                              Icon(
+                                                Icons.zoom_in_rounded,
+                                                size: 14,
+                                                color: AppColors.mutedTeal,
+                                              ),
+                                              SizedBox(width: 4),
+                                              Text(
+                                                'Ketuk gambar untuk memperbesar',
+                                                style: TextStyle(
+                                                  fontSize: 11,
+                                                  color:
+                                                      AppColors.textSecondary,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ],
                             ),
                           ),
@@ -1583,13 +1775,27 @@ class _ExamSessionScreenState extends State<ExamSessionScreen>
                                         ),
                                         const SizedBox(width: 12),
                                         Expanded(
-                                          child: Text(
-                                            opt.text,
-                                            style: const TextStyle(
-                                              fontSize: 14,
-                                              fontWeight: FontWeight.w600,
-                                              color: AppColors.darkNavy,
-                                            ),
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              if (opt.imageUrl != null &&
+                                                  opt.imageUrl!.isNotEmpty) ...[
+                                                _ExamMediaView(
+                                                  url: opt.imageUrl!,
+                                                  height: 68 * _questionZoom,
+                                                ),
+                                                const SizedBox(height: 6),
+                                              ],
+                                              Text(
+                                                opt.text,
+                                                style: TextStyle(
+                                                  fontSize: 14 * _questionZoom,
+                                                  fontWeight: FontWeight.w600,
+                                                  color: AppColors.darkNavy,
+                                                ),
+                                              ),
+                                            ],
                                           ),
                                         ),
                                       ],
@@ -1949,50 +2155,6 @@ class ExamLockedScreen extends StatelessWidget {
 }
 
 
-class _GridSummaryPill extends StatelessWidget {
-  const _GridSummaryPill({
-    required this.label,
-    required this.value,
-    required this.color,
-  });
-
-  final String label;
-  final String value;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
-      decoration: BoxDecoration(
-        color: AppColors.pureWhite,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.softAqua),
-      ),
-      child: Column(
-        children: [
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w800,
-              color: color,
-            ),
-          ),
-          Text(
-            label,
-            style: const TextStyle(
-              fontSize: 10.5,
-              fontWeight: FontWeight.w700,
-              color: AppColors.textSecondary,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class _LegendDot extends StatelessWidget {
   const _LegendDot({
     required this.color,
@@ -2030,4 +2192,167 @@ class _LegendDot extends StatelessWidget {
       ],
     );
   }
+}
+
+class _ZoomIconBtn extends StatelessWidget {
+  const _ZoomIconBtn({
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(999),
+      child: Padding(
+        padding: const EdgeInsets.all(4),
+        child: Icon(
+          icon,
+          size: 16,
+          color: onTap != null ? AppColors.darkNavy : AppColors.gray,
+        ),
+      ),
+    );
+  }
+}
+
+/// Menampilkan gambar soal / opsi jawaban:
+/// - URL `http://` / `https://` dari Supabase Storage
+/// - Kode `mock:*` berupa diagram vektor tajam untuk pengujian offline/preview
+class _ExamMediaView extends StatelessWidget {
+  const _ExamMediaView({required this.url, required this.height});
+
+  final String url;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) {
+    if (url.startsWith('mock:')) {
+      return SizedBox(
+        height: height,
+        width: double.infinity,
+        child: CustomPaint(
+          painter: _MockDiagramPainter(kind: url.substring(5)),
+        ),
+      );
+    }
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(10),
+      child: Image.network(
+        url,
+        height: height,
+        width: double.infinity,
+        fit: BoxFit.contain,
+        errorBuilder: (context, error, stackTrace) => Container(
+          height: height,
+          alignment: Alignment.center,
+          color: AppColors.offWhite,
+          child: const Icon(
+            Icons.broken_image_outlined,
+            color: AppColors.gray,
+            size: 32,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MockDiagramPainter extends CustomPainter {
+  const _MockDiagramPainter({required this.kind});
+
+  final String kind;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final fill = Paint()..color = AppColors.pastelTurquoise;
+    final stroke = Paint()
+      ..color = AppColors.darkNavy
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.2
+      ..strokeJoin = StrokeJoin.round;
+
+    final w = size.width;
+    final h = size.height;
+
+    if (kind == 'triangle_diagram') {
+      final left = w * 0.24;
+      final right = w * 0.76;
+      final top = h * 0.16;
+      final bottom = h * 0.78;
+      final tri = Path()
+        ..moveTo(left, top)
+        ..lineTo(left, bottom)
+        ..lineTo(right, bottom)
+        ..close();
+      canvas.drawPath(tri, fill);
+      canvas.drawPath(tri, stroke);
+
+      // Tanda siku-siku
+      final sq = h * 0.10;
+      canvas.drawPath(
+        Path()
+          ..moveTo(left + sq, bottom)
+          ..lineTo(left + sq, bottom - sq)
+          ..lineTo(left, bottom - sq),
+        stroke..strokeWidth = 1.6,
+      );
+
+      _drawLabel(canvas, '6 cm', Offset(left - 34, (top + bottom) / 2 - 8));
+      _drawLabel(canvas, '8 cm', Offset((left + right) / 2 - 16, bottom + 6));
+      _drawLabel(canvas, '10 cm', Offset((left + right) / 2 + 8, (top + bottom) / 2 - 14));
+      return;
+    }
+
+    final cx = w * 0.5;
+    final cy = h * 0.5;
+    final box = h * 0.62;
+
+    if (kind == 'opt_rect') {
+      final rect = Rect.fromCenter(center: Offset(cx, cy), width: box * 1.45, height: box * 0.85);
+      canvas.drawRect(rect, fill);
+      canvas.drawRect(rect, stroke);
+    } else if (kind == 'opt_square') {
+      final rect = Rect.fromCenter(center: Offset(cx, cy), width: box, height: box);
+      canvas.drawRect(rect, fill);
+      canvas.drawRect(rect, stroke);
+    } else if (kind == 'opt_tri') {
+      final tri = Path()
+        ..moveTo(cx, cy - box * 0.5)
+        ..lineTo(cx - box * 0.62, cy + box * 0.45)
+        ..lineTo(cx + box * 0.62, cy + box * 0.45)
+        ..close();
+      canvas.drawPath(tri, fill);
+      canvas.drawPath(tri, stroke);
+    } else {
+      canvas.drawCircle(Offset(cx, cy), box * 0.48, fill);
+      canvas.drawCircle(Offset(cx, cy), box * 0.48, stroke);
+    }
+  }
+
+  void _drawLabel(Canvas canvas, String text, Offset pos) {
+    final tp = TextPainter(
+      text: TextSpan(
+        text: text,
+        style: const TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w800,
+          color: AppColors.darkNavy,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    tp.paint(canvas, pos);
+  }
+
+  @override
+  bool shouldRepaint(covariant _MockDiagramPainter oldDelegate) =>
+      oldDelegate.kind != kind;
 }

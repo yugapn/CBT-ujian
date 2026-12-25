@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 import '../../../theme/app_colors.dart';
 import '../domain/exam_models.dart';
 
-/// F-053: Jadwal Ujian Siswa (mingguan Senin–Jumat, Sabtu tampil jika ada ujian).
-/// Hari ini disorot, tombol minggu sebelumnya/berikutnya, otomatis melompat ke
-/// minggu ujian terdekat jika minggu ini kosong, hari kosong: "Tidak ada ujian".
+/// F-053: Jadwal Ujian Siswa dalam tampilan tabel matriks (seperti tampilan web):
+/// Kolom kiri tetap (`JAM KE-`, `PUKUL`), kolom tanggal dapat digeser ke kanan,
+/// sel berisi mapel diberi warna kuning lembut, dan sel kosong berwarna abu-abu.
 class StudentScheduleView extends StatefulWidget {
   const StudentScheduleView({
     super.key,
@@ -18,26 +18,18 @@ class StudentScheduleView extends StatefulWidget {
 }
 
 class _StudentScheduleViewState extends State<StudentScheduleView> {
-  DateTime _weekMonday = _mondayOf(DateTime.now());
-  bool _autoJumped = false;
-
-  static DateTime _mondayOf(DateTime d) {
-    final normalized = DateTime(d.year, d.month, d.day);
-    return normalized.subtract(Duration(days: normalized.weekday - 1));
-  }
-
   static bool _isSameDay(DateTime a, DateTime b) =>
       a.year == b.year && a.month == b.month && a.day == b.day;
 
-  String _dayName(int weekday) {
+  String _dayNameUpper(int weekday) {
     const names = [
-      'Senin',
-      'Selasa',
-      'Rabu',
-      'Kamis',
-      'Jumat',
-      'Sabtu',
-      'Minggu',
+      'SENIN',
+      'SELASA',
+      'RABU',
+      'KAMIS',
+      'JUMAT',
+      'SABTU',
+      'MINGGU',
     ];
     return names[(weekday - 1).clamp(0, 6)];
   }
@@ -81,118 +73,345 @@ class _StudentScheduleViewState extends State<StudentScheduleView> {
           );
         }
 
-        // Lompat ke minggu ujian terdekat jika minggu ini kosong.
-        if (!_autoJumped) {
-          final hasThisWeek = all.any((item) {
-            final itemMon = _mondayOf(item.date);
-            return _isSameDay(itemMon, _weekMonday);
-          });
-          if (!hasThisWeek) {
-            final sorted = [...all]..sort((a, b) => a.date.compareTo(b.date));
-            _weekMonday = _mondayOf(sorted.first.date);
+        // Bangun daftar tanggal berurutan dari ujian paling awal s.d. +5 hari
+        final sorted = [...all]..sort((a, b) => a.date.compareTo(b.date));
+        final firstDate = DateTime(
+          sorted.first.date.year,
+          sorted.first.date.month,
+          sorted.first.date.day,
+        );
+        final lastDate = DateTime(
+          sorted.last.date.year,
+          sorted.last.date.month,
+          sorted.last.date.day,
+        );
+        final spanDays = lastDate.difference(firstDate).inDays + 1;
+        final totalCols = spanDays < 6 ? 6 : spanDays;
+        final dates = List<DateTime>.generate(
+          totalCols,
+          (i) => firstDate.add(Duration(days: i)),
+        );
+
+        // Daftar jam-ke unik (minimal 1 & 2 agar rapi seperti matriks web)
+        final periodSet = <int>{1, 2, ...all.map((e) => e.period)};
+        final periods = periodSet.toList()..sort();
+
+        String timeForPeriod(int p) {
+          for (final item in all) {
+            if (item.period == p) return item.timeRangeLabel;
           }
-          _autoJumped = true;
+          if (p == 1) return '07.30 - 09.00';
+          if (p == 2) return '09.00 - 10.30';
+          return '-';
         }
 
-        final saturday = _weekMonday.add(const Duration(days: 5));
-        final showSaturday = all.any((s) => _isSameDay(s.date, saturday));
-        final dayCount = showSaturday ? 6 : 5;
-        final days = List<DateTime>.generate(
-          dayCount,
-          (i) => _weekMonday.add(Duration(days: i)),
-        );
+        ExamScheduleItem? findCell(DateTime d, int p) {
+          for (final item in all) {
+            if (_isSameDay(item.date, d) && item.period == p) return item;
+          }
+          return null;
+        }
+
+        const headerBg = Color(0xFFE6F0FA);
+        const filledCellBg = Color(0xFFFEF3C7);
+        const filledAccent = Color(0xFFD97706);
+        const emptyCellBg = Color(0xFFF1F5F9);
+        const borderColor = Color(0xFFCBD5E1);
+        const rowH = 62.0;
+        const headerH = 52.0;
+        const dateColW = 118.0;
         final today = DateTime.now();
 
         return Padding(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
           child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Navigasi minggu sebelumnya / berikutnya
+              // Bar info kelas + petunjuk geser (putih solid, kontras tinggi!)
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 10,
+                ),
                 decoration: BoxDecoration(
                   color: AppColors.pureWhite,
-                  borderRadius: BorderRadius.circular(18),
+                  borderRadius: BorderRadius.circular(14),
                   border: Border.all(
                     color: AppColors.softAqua.withValues(alpha: 0.9),
                   ),
                   boxShadow: [
                     BoxShadow(
-                      color: AppColors.darkNavy.withValues(alpha: 0.08),
-                      blurRadius: 16,
-                      offset: const Offset(0, 6),
+                      color: AppColors.darkNavy.withValues(alpha: 0.06),
+                      blurRadius: 10,
+                      offset: const Offset(0, 4),
                     ),
                   ],
                 ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                child: const Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    IconButton(
-                      onPressed: () => setState(() {
-                        _weekMonday =
-                            _weekMonday.subtract(const Duration(days: 7));
-                      }),
-                      style: IconButton.styleFrom(
-                        backgroundColor: AppColors.lightAqua,
-                        minimumSize: const Size(36, 36),
-                        padding: EdgeInsets.zero,
-                      ),
-                      icon: const Icon(
-                        Icons.chevron_left_rounded,
-                        color: AppColors.darkNavy,
-                      ),
+                    Icon(
+                      Icons.swipe_rounded,
+                      size: 16,
+                      color: AppColors.deepBlue,
                     ),
-                    Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          '${days.first.day} ${_monthShort(days.first.month)} – '
-                          '${days.last.day} ${_monthShort(days.last.month)} ${days.last.year}',
-                          style: const TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w800,
-                            color: AppColors.darkNavy,
-                          ),
-                        ),
-                        const SizedBox(height: 1),
-                        const Text(
-                          'Jadwal Mingguan',
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.mutedTeal,
-                          ),
-                        ),
-                      ],
-                    ),
-                    IconButton(
-                      onPressed: () => setState(() {
-                        _weekMonday = _weekMonday.add(const Duration(days: 7));
-                      }),
-                      style: IconButton.styleFrom(
-                        backgroundColor: AppColors.lightAqua,
-                        minimumSize: const Size(36, 36),
-                        padding: EdgeInsets.zero,
-                      ),
-                      icon: const Icon(
-                        Icons.chevron_right_rounded,
-                        color: AppColors.darkNavy,
+                    SizedBox(width: 8),
+                    Text(
+                      'Geser tabel ke kanan untuk tanggal lain →',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.deepBlue,
                       ),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(height: 14),
-              for (final day in days) ...[
-                _DayScheduleCard(
-                  label:
-                      '${_dayName(day.weekday)}, ${day.day} ${_monthShort(day.month)}',
-                  isToday: _isSameDay(day, today),
-                  items: all.where((s) => _isSameDay(s.date, day)).toList()
-                    ..sort((a, b) => a.period.compareTo(b.period)),
+              const SizedBox(height: 12),
+
+              // Tabel matriks rapi (kolom kiri fixed, kolom tanggal scroll horizontal)
+              Container(
+                decoration: BoxDecoration(
+                  color: AppColors.pureWhite,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: borderColor, width: 1),
+                  boxShadow: [
+                    BoxShadow(
+                      color: AppColors.darkNavy.withValues(alpha: 0.07),
+                      blurRadius: 14,
+                      offset: const Offset(0, 5),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 10),
-              ],
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(13),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // Kolom kiri tetap: JAM KE- & PUKUL
+                      Column(
+                        children: [
+                          Row(
+                            children: [
+                              _MatrixCell(
+                                width: 46,
+                                height: headerH,
+                                color: headerBg,
+                                borderColor: borderColor,
+                                child: const Text(
+                                  'JAM\nKE-',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w800,
+                                    color: AppColors.darkNavy,
+                                    height: 1.15,
+                                  ),
+                                ),
+                              ),
+                              _MatrixCell(
+                                width: 84,
+                                height: headerH,
+                                color: headerBg,
+                                borderColor: borderColor,
+                                child: const Text(
+                                  'PUKUL',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: AppColors.darkNavy,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          for (final p in periods)
+                            Row(
+                              children: [
+                                _MatrixCell(
+                                  width: 46,
+                                  height: rowH,
+                                  color: AppColors.offWhite,
+                                  borderColor: borderColor,
+                                  child: Text(
+                                    '$p',
+                                    style: const TextStyle(
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: AppColors.darkNavy,
+                                    ),
+                                  ),
+                                ),
+                                _MatrixCell(
+                                  width: 84,
+                                  height: rowH,
+                                  color: AppColors.offWhite,
+                                  borderColor: borderColor,
+                                  child: Text(
+                                    timeForPeriod(p),
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppColors.deepBlue,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                        ],
+                      ),
+
+                      // Kolom tanggal scrollable horizontal
+                      Expanded(
+                        child: SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Column(
+                            children: [
+                              Row(
+                                children: [
+                                  for (final d in dates)
+                                    _MatrixCell(
+                                      width: dateColW,
+                                      height: headerH,
+                                      color: _isSameDay(d, today)
+                                          ? AppColors.pastelTurquoise
+                                          : headerBg,
+                                      borderColor: borderColor,
+                                      child: Column(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.center,
+                                        children: [
+                                          Text(
+                                            _dayNameUpper(d.weekday),
+                                            style: const TextStyle(
+                                              fontSize: 10.5,
+                                              fontWeight: FontWeight.w800,
+                                              color: AppColors.darkNavy,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 1),
+                                          Text(
+                                            '${d.day.toString().padLeft(2, '0')}-${_monthShort(d.month)}-${(d.year % 100).toString().padLeft(2, '0')}',
+                                            style: const TextStyle(
+                                              fontSize: 10,
+                                              fontWeight: FontWeight.w600,
+                                              color: AppColors.deepBlue,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                ],
+                              ),
+                              for (final p in periods)
+                                Row(
+                                  children: [
+                                    for (final d in dates)
+                                      Builder(
+                                        builder: (context) {
+                                          final item = findCell(d, p);
+                                          if (item == null) {
+                                            return _MatrixCell(
+                                              width: dateColW,
+                                              height: rowH,
+                                              color: emptyCellBg,
+                                              borderColor: borderColor,
+                                              child: const Text(
+                                                '—',
+                                                style: TextStyle(
+                                                  fontSize: 13,
+                                                  color: AppColors.gray,
+                                                ),
+                                              ),
+                                            );
+                                          }
+                                          return _MatrixCell(
+                                            width: dateColW,
+                                            height: rowH,
+                                            color: filledCellBg,
+                                            borderColor: borderColor,
+                                            child: Container(
+                                              width: double.infinity,
+                                              height: double.infinity,
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                horizontal: 7,
+                                                vertical: 5,
+                                              ),
+                                              decoration: const BoxDecoration(
+                                                border: Border(
+                                                  left: BorderSide(
+                                                    color: filledAccent,
+                                                    width: 3,
+                                                  ),
+                                                ),
+                                              ),
+                                              child: Column(
+                                                mainAxisAlignment:
+                                                    MainAxisAlignment.center,
+                                                children: [
+                                                  Text(
+                                                    item.subjectName
+                                                        .toUpperCase(),
+                                                    maxLines: 2,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    textAlign: TextAlign.center,
+                                                    style: const TextStyle(
+                                                      fontSize: 10.5,
+                                                      fontWeight:
+                                                          FontWeight.w800,
+                                                      color: AppColors.darkNavy,
+                                                      height: 1.15,
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          );
+                                        },
+                                      ),
+                                  ],
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+
+              // Legenda warna rapi
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.pureWhite,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: AppColors.borderLight),
+                ),
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _ScheduleLegend(
+                      color: filledCellBg,
+                      label: 'Ada ujian',
+                    ),
+                    SizedBox(width: 16),
+                    _ScheduleLegend(
+                      color: emptyCellBg,
+                      label: 'Tidak ada ujian',
+                    ),
+                  ],
+                ),
+              ),
             ],
           ),
         );
@@ -201,248 +420,71 @@ class _StudentScheduleViewState extends State<StudentScheduleView> {
   }
 }
 
-class _DayScheduleCard extends StatelessWidget {
-  const _DayScheduleCard({
-    required this.label,
-    required this.isToday,
-    required this.items,
+class _MatrixCell extends StatelessWidget {
+  const _MatrixCell({
+    required this.width,
+    required this.height,
+    required this.color,
+    required this.borderColor,
+    required this.child,
   });
 
-  final String label;
-  final bool isToday;
-  final List<ExamScheduleItem> items;
+  final double width;
+  final double height;
+  final Color color;
+  final Color borderColor;
+  final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    final hasExams = items.isNotEmpty;
-
     return Container(
-      width: double.infinity,
-      padding: EdgeInsets.symmetric(
-        horizontal: 14,
-        vertical: hasExams ? 14 : 12,
-      ),
+      width: width,
+      height: height,
+      alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: hasExams
-            ? AppColors.pureWhite
-            : AppColors.pureWhite.withValues(alpha: 0.78),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: isToday
-              ? AppColors.deepBlue
-              : hasExams
-                  ? AppColors.softAqua
-                  : AppColors.borderLight,
-          width: isToday ? 1.5 : 1,
+        color: color,
+        border: Border(
+          right: BorderSide(color: borderColor, width: 0.7),
+          bottom: BorderSide(color: borderColor, width: 0.7),
         ),
-        boxShadow: (isToday || hasExams)
-            ? [
-                BoxShadow(
-                  color: AppColors.darkNavy.withValues(
-                    alpha: isToday ? 0.10 : 0.05,
-                  ),
-                  blurRadius: 12,
-                  offset: const Offset(0, 4),
-                ),
-              ]
-            : null,
       ),
-      child: hasExams
-          ? Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      width: 8,
-                      height: 8,
-                      decoration: BoxDecoration(
-                        color: isToday
-                            ? AppColors.coralRed
-                            : AppColors.mutedTeal,
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      label,
-                      style: const TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.darkNavy,
-                      ),
-                    ),
-                    if (isToday) ...[
-                      const SizedBox(width: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppColors.coralRed,
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: const Text(
-                          'Hari Ini',
-                          style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.pureWhite,
-                          ),
-                        ),
-                      ),
-                    ],
-                    const Spacer(),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppColors.lightAqua,
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: Text(
-                        '${items.length} Ujian',
-                        style: const TextStyle(
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.deepBlue,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                for (final item in items)
-                  Container(
-                    margin: const EdgeInsets.only(bottom: 6),
-                    padding: const EdgeInsets.all(11),
-                    decoration: BoxDecoration(
-                      color: AppColors.offWhite,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(
-                        color: AppColors.softAqua.withValues(alpha: 0.7),
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 58,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 8,
-                          ),
-                          decoration: BoxDecoration(
-                            color: AppColors.darkNavy,
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Column(
-                            children: [
-                              Text(
-                                'Jam ${item.period}',
-                                style: const TextStyle(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w700,
-                                  color: AppColors.pastelTurquoise,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                item.subjectShort,
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w800,
-                                  color: AppColors.pureWhite,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                item.subjectName,
-                                style: const TextStyle(
-                                  fontSize: 13.5,
-                                  fontWeight: FontWeight.w800,
-                                  color: AppColors.darkNavy,
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              Row(
-                                children: [
-                                  const Icon(
-                                    Icons.schedule_rounded,
-                                    size: 13,
-                                    color: AppColors.mutedTeal,
-                                  ),
-                                  const SizedBox(width: 4),
-                                  Expanded(
-                                    child: Text(
-                                      '${item.timeRangeLabel} • ${item.roomName} (${item.roomCode})',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontSize: 11.5,
-                                        color: AppColors.textSecondary,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-              ],
-            )
-          : Row(
-              children: [
-                Text(
-                  label,
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.darkNavy,
-                  ),
-                ),
-                if (isToday) ...[
-                  const SizedBox(width: 8),
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: AppColors.coralRed,
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: const Text(
-                      'Hari Ini',
-                      style: TextStyle(
-                        fontSize: 9.5,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.pureWhite,
-                      ),
-                    ),
-                  ),
-                ],
-                const Spacer(),
-                const Text(
-                  'Tidak ada ujian',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-              ],
+      child: child,
+    );
+  }
+}
+
+class _ScheduleLegend extends StatelessWidget {
+  const _ScheduleLegend({required this.color, required this.label});
+
+  final Color color;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 14,
+          height: 14,
+          decoration: BoxDecoration(
+            color: color,
+            borderRadius: BorderRadius.circular(3),
+            border: Border.all(
+              color: const Color(0xFF334155).withValues(alpha: 0.5),
             ),
+          ),
+        ),
+        const SizedBox(width: 6),
+        Text(
+          label,
+          style: const TextStyle(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w600,
+            color: AppColors.textSecondary,
+          ),
+        ),
+      ],
     );
   }
 }
