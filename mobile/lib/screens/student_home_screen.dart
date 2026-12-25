@@ -9,6 +9,7 @@ import '../features/student_exam/data/supabase_exam_repository.dart';
 import '../features/student_exam/domain/exam_models.dart';
 import '../features/student_exam/presentation/exam_flow_screens.dart';
 import '../features/student_exam/presentation/exam_rules_screen.dart';
+import '../features/student_exam/presentation/student_blueprints_screen.dart';
 import '../features/student_exam/presentation/student_menu_views.dart';
 import '../theme/app_colors.dart';
 import '../widgets/force_change_password_dialog.dart';
@@ -168,6 +169,59 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
       );
       return;
     }
+
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        backgroundColor: AppColors.pureWhite,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+        title: const Row(
+          children: [
+            Icon(Icons.logout_rounded, color: AppColors.coralRed, size: 22),
+            SizedBox(width: 10),
+            Text(
+              'Keluar dari Akun?',
+              style: TextStyle(
+                fontSize: 17.5,
+                fontWeight: FontWeight.w800,
+                color: AppColors.darkNavy,
+              ),
+            ),
+          ],
+        ),
+        content: const Text(
+          'Kamu perlu masuk kembali dengan email dan password untuk mengakses SaksiUjian.',
+          style: TextStyle(
+            fontSize: 13.5,
+            height: 1.45,
+            color: AppColors.textSecondary,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogCtx).pop(false),
+            child: const Text(
+              'Batal',
+              style: TextStyle(
+                fontWeight: FontWeight.w700,
+                color: AppColors.textSecondary,
+              ),
+            ),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.of(dialogCtx).pop(true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.coralRed,
+              minimumSize: const Size(96, 40),
+              padding: const EdgeInsets.symmetric(horizontal: 18),
+            ),
+            child: const Text('Keluar'),
+          ),
+        ],
+      ),
+    );
+    if (confirm != true) return;
+
     if (SupabaseStudentExamRepository.hasActiveSession) {
       try {
         await SupabaseStudentExamRepository.releaseDevice();
@@ -565,10 +619,13 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
                             label: 'Kisi-kisi',
                             iconColor: AppColors.darkNavy,
                             iconBg: AppColors.paleCyan,
-                            onTap: () => showBlueprintsSheet(
-                              context,
-                              futureBlueprints:
-                                  _examRepo.getPublishedBlueprints(),
+                            onTap: () => Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => StudentBlueprintsScreen(
+                                  futureBlueprints:
+                                      _examRepo.getPublishedBlueprints(),
+                                ),
+                              ),
                             ),
                           ),
                         ),
