@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'core/supabase_config.dart';
 import 'features/mascot/mascot_settings.dart';
+import 'features/settings/app_settings.dart';
 import 'screens/login_screen.dart';
 import 'theme/app_colors.dart';
 import 'theme/app_theme.dart';
@@ -9,6 +10,7 @@ import 'theme/app_theme.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   MascotSettings.instance.load();
+  AppSettings.instance.load();
 
   if (SupabaseConfig.isConfigured) {
     await Supabase.initialize(

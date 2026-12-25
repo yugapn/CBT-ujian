@@ -394,6 +394,33 @@ void main() {
       expect(ctrl.renderState.lookY, lessThan(0));
       ctrl.dispose();
     });
+
+    test('clicking empty area does NOT command cat to move or spawn rings', () {
+      final ctrl = CatController(random: math.Random(1));
+      const w = 390.0;
+      const h = 800.0;
+      final s = CatConfig.computeScale(w);
+      final floor = CatPlatform(
+        id: 'floor',
+        top: h - 86,
+        bot: h,
+        x0: 0,
+        x1: w,
+        lo: 0,
+        hi: 0,
+        isFloor: true,
+      )..updateBounds(s);
+
+      ctrl.updateSurfaces(newSurfaces: [floor], width: w, height: h);
+      final startState = ctrl.state;
+      final startX = ctrl.x;
+
+      ctrl.onPointerDown(320, 200);
+      expect(ctrl.state, startState);
+      expect(ctrl.rings, isEmpty);
+      expect(ctrl.x, startX);
+      ctrl.dispose();
+    });
   });
 
   group('CatOverlayHost pass-through', () {

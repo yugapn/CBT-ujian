@@ -1,38 +1,57 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { Bell, Check, PanelLeftOpen, Search, XCircle } from "lucide-react";
+import Link from "next/link";
+import { Bell, Check, Clock, PanelLeftOpen, RefreshCw, XCircle } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import {
-  INITIAL_UNLOCK_NOTIFS,
-  type AdminMenuItem,
-  type UnlockNotification,
-} from "@/lib/admin-data";
+import { type AdminMenuItem } from "@/lib/admin-data";
+import { usePantau } from "./PantauContext";
 import { ThemeToggle } from "./ThemeToggle";
 
 interface AdminHeaderProps {
   pathname: string;
   activeMenu: AdminMenuItem;
-  searchQuery: string;
-  onSearchChange: (q: string) => void;
+  searchQuery?: string;
+  onSearchChange?: (q: string) => void;
   onOpenMobileMenu: () => void;
 }
 
+function formatLiveClockId(d: Date): string {
+  const datePart = d.toLocaleDateString("id-ID", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+  });
+  const timePart = d.toLocaleTimeString("id-ID", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
+  return `${datePart} • ${timePart} WIB`;
+}
+
 export function AdminHeader({
-  pathname,
   activeMenu,
-  searchQuery,
-  onSearchChange,
   onOpenMobileMenu,
 }: AdminHeaderProps) {
-  const router = useRouter();
+  const { unlockRequests, pendingUnlockCount, decideUnlock } = usePantau();
   const [notifOpen, setNotifOpen] = useState(false);
-  const [notifs, setNotifs] = useState<UnlockNotification[]>(
-    INITIAL_UNLOCK_NOTIFS,
-  );
+  const [clockLabel, setClockLabel] = useState<string>("");
+  const [refreshing, setRefreshing] = useState(false);
   const notifRef = useRef<HTMLDivElement>(null);
 
-  const pendingCount = notifs.filter((n) => n.status === "pending").length;
+  const pendingCount = pendingUnlockCount;
+
+  useEffect(() => {
+    const updateClock = () => setClockLabel(formatLiveClockId(new Date()));
+    updateClock();
+    const timer = window.setInterval(updateClock, 15_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const handleRefresh = () => {
+    setRefreshing(true);
+    window.location.reload();
+  };
 
   useEffect(() => {
     const onOutside = (e: MouseEvent) => {
@@ -45,7 +64,16 @@ export function AdminHeader({
   }, []);
 
   const resolveUnlock = (id: string, status: "unlocked" | "rejected") => {
-    setNotifs((prev) => prev.map((n) => (n.id === id ? { ...n, status } : n)));
+    const req = unlockRequests.find((r) => r.id === id);
+    decideUnlock(id, {
+      decision: status,
+      kendala: req?.kendala ?? "Lainnya",
+      note:
+        status === "unlocked"
+          ? "Dibuka cepat lewat lonceng notifikasi"
+          : "Ditolak cepat lewat lonceng notifikasi",
+      addedMinutes: 0,
+    });
   };
 
   return (
@@ -81,23 +109,32 @@ export function AdminHeader({
       </div>
 
       <div className="flex items-center gap-2.5">
-        {/* Pencarian */}
-        <div className="relative hidden sm:flex items-center">
-          <Search
-            className="pointer-events-none absolute left-3.5 h-4 w-4"
-            style={{ color: "var(--text-muted)" }}
-          />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => {
-              onSearchChange(e.target.value);
-              if (pathname !== "/admin") router.push("/admin");
+        {/* Jam & Tanggal Live (WIB) */}
+        {clockLabel && (
+          <div
+            className="hidden sm:inline-flex items-center gap-1.5 rounded-full border px-3 h-9 text-xs font-semibold tabular-nums whitespace-nowrap"
+            style={{
+              backgroundColor: "var(--bg-card)",
+              borderColor: "var(--border-subtle)",
+              color: "var(--text-secondary)",
             }}
-            placeholder="Cari ujian, ruang..."
-            className="control-input h-9 w-48 md:w-56 pl-9 pr-3 text-xs"
-          />
-        </div>
+            aria-label="Waktu saat ini"
+          >
+            <Clock className="h-3.5 w-3.5 text-[#81B4B5]" aria-hidden="true" />
+            <span>{clockLabel}</span>
+          </div>
+        )}
+
+        {/* Tombol Refresh */}
+        <button
+          type="button"
+          onClick={handleRefresh}
+          aria-label="Muat ulang halaman"
+          title="Muat ulang data"
+          className="icon-circle cursor-pointer"
+        >
+          <RefreshCw className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`} />
+        </button>
 
         <ThemeToggle compact />
 
@@ -141,7 +178,7 @@ export function AdminHeader({
               </div>
 
               <div className="mt-3 space-y-2.5 max-h-72 overflow-y-auto">
-                {notifs.map((n) => (
+                {unlockRequests.map((n) => (
                   <div
                     key={n.id}
                     className="rounded-xl border p-3"
@@ -161,14 +198,14 @@ export function AdminHeader({
                         className="text-[10px] shrink-0"
                         style={{ color: "var(--text-muted)" }}
                       >
-                        {n.time}
+                        {n.requestedAt}
                       </span>
                     </div>
                     <p
                       className="mt-0.5 text-[11px]"
                       style={{ color: "var(--text-muted)" }}
                     >
-                      {n.className} • {n.reason}
+                      {n.className} • {n.kendala} • {n.violationCount}× pelanggaran
                     </p>
                     {n.status === "pending" ? (
                       <div className="mt-2.5 flex items-center gap-2">
@@ -203,6 +240,18 @@ export function AdminHeader({
                   </div>
                 ))}
               </div>
+
+              <Link
+                href="/admin/pantau-ujian"
+                onClick={() => setNotifOpen(false)}
+                className="mt-3 block w-full rounded-full border py-1.5 text-center text-[11px] font-bold transition hover:opacity-80"
+                style={{
+                  borderColor: "var(--border-subtle)",
+                  color: "var(--text-secondary)",
+                }}
+              >
+                Buka Panel Permintaan Lengkap
+              </Link>
             </div>
           )}
         </div>

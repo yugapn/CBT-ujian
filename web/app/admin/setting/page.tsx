@@ -84,6 +84,20 @@ export default function SettingPage() {
   const signatureInputRef = useRef<HTMLInputElement | null>(null);
 
   const MAX_IMAGE_BYTES = 2 * 1024 * 1024; // 2 MB
+  const ALLOWED_IMAGE_MIME = new Set(["image/png", "image/jpeg", "image/webp"]);
+  const ALLOWED_IMAGE_EXT = /\.(png|jpe?g|webp)$/i;
+
+  const isSafeImageUrl = (raw: string): boolean => {
+    const trimmed = raw.trim();
+    if (!trimmed) return true;
+    if (/^data:image\/(png|jpeg|webp);base64,/i.test(trimmed)) return true;
+    try {
+      const parsed = new URL(trimmed);
+      return parsed.protocol === "https:";
+    } catch {
+      return false;
+    }
+  };
 
   const handleImageFile = (
     e: React.ChangeEvent<HTMLInputElement>,
@@ -94,12 +108,13 @@ export default function SettingPage() {
     const file = input.files?.[0];
     if (!file) return;
 
-    const extOk = /\.(png|jpe?g|webp|svg|gif)$/i.test(file.name);
-    if (!file.type.startsWith("image/") && !extOk) {
+    const mimeOk = ALLOWED_IMAGE_MIME.has(file.type.toLowerCase());
+    const extOk = ALLOWED_IMAGE_EXT.test(file.name);
+    if (!mimeOk && !(file.type === "" && extOk)) {
       input.value = "";
       setSavedMsg({
         type: "err",
-        text: `File ${label} (${file.name}) harus berupa gambar (PNG, JPG, WebP, atau SVG).`,
+        text: `File ${label} (${file.name}) harus berformat PNG, JPG, atau WebP (SVG tidak diizinkan demi keamanan).`,
       });
       return;
     }
@@ -226,6 +241,20 @@ export default function SettingPage() {
     const trimmedYear = academicYear.trim();
     if (!trimmedName || !trimmedYear) {
       setSavedMsg({ type: "err", text: "Nama sekolah dan tahun pelajaran wajib diisi." });
+      return;
+    }
+    if (!isSafeImageUrl(logoUrl)) {
+      setSavedMsg({
+        type: "err",
+        text: "URL logo harus menggunakan https:// atau hasil upload PNG/JPG/WebP.",
+      });
+      return;
+    }
+    if (!isSafeImageUrl(principalSignatureUrl)) {
+      setSavedMsg({
+        type: "err",
+        text: "URL tanda tangan harus menggunakan https:// atau hasil upload PNG/JPG/WebP.",
+      });
       return;
     }
 
@@ -452,7 +481,7 @@ export default function SettingPage() {
                       <input
                         ref={logoInputRef}
                         type="file"
-                        accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                        accept="image/png,image/jpeg,image/webp"
                         onChange={handleLogoFileChange}
                         className="hidden"
                       />
@@ -483,7 +512,7 @@ export default function SettingPage() {
                       )}
                     </div>
                     <p className="mt-1.5 text-[11px]" style={{ color: "var(--text-muted)" }}>
-                      PNG, JPG, WebP, atau SVG (maks. 2 MB).
+                      PNG, JPG, atau WebP (maks. 2 MB).
                     </p>
                   </div>
 
@@ -643,7 +672,7 @@ export default function SettingPage() {
                       <input
                         ref={signatureInputRef}
                         type="file"
-                        accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                        accept="image/png,image/jpeg,image/webp"
                         onChange={handleSignatureFileChange}
                         className="hidden"
                       />
@@ -741,10 +770,12 @@ export default function SettingPage() {
           <aside className="surface-card overflow-hidden lg:col-span-5">
             <div
               className="flex items-center justify-between border-b px-5 py-3.5"
-              style={{ backgroundColor: "var(--bg-soft)", borderColor: "var(--border-subtle)" }}
+              style={{ backgroundColor: "var(--bg-card)", borderColor: "var(--divider)" }}
             >
               <div className="flex items-center gap-2 text-xs font-extrabold" style={{ color: "var(--text-primary)" }}>
-                <FileText className="h-4 w-4 text-[#81B4B5]" />
+                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#112840] text-white">
+                  <FileText className="h-3.5 w-3.5" />
+                </span>
                 Pratinjau Kop Cetak
               </div>
               <span className="tint-teal rounded-full px-2.5 py-0.5 text-[10px] font-bold">
@@ -752,104 +783,111 @@ export default function SettingPage() {
               </span>
             </div>
 
-            <div className="p-5 space-y-4">
-              {/* Mock Kop Dokumen */}
-              <div
-                className="rounded-xl border p-4"
-                style={{ backgroundColor: "var(--bg-panel)", borderColor: "var(--border-subtle)" }}
-              >
-                <div
-                  className="flex items-center gap-3 border-b-2 pb-3"
-                  style={{ borderColor: "var(--text-primary)" }}
-                >
-                  <div
-                    className="tint-teal flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border text-[10px] font-extrabold"
-                    style={{ borderColor: "var(--border-subtle)" }}
-                  >
+            <div className="p-5 space-y-4" style={{ backgroundColor: "var(--bg-soft)" }}>
+              {/* Kartu 1: Pratinjau Kop Surat */}
+              <div className="rounded-2xl border border-slate-200/90 bg-white p-5 text-slate-900 shadow-sm">
+                <div className="mb-3 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  Kop Surat
+                </div>
+
+                {/* Kop Surat: Logo kiri + Teks tengah simetris */}
+                <div className="grid grid-cols-[44px_1fr_44px] items-center gap-2">
+                  <div className="flex h-11 w-11 items-center justify-center overflow-hidden rounded-lg">
                     {logoUrl.trim() ? (
                       // eslint-disable-next-line @next/next/no-img-element
-                      <img src={logoUrl} alt="Logo Sekolah" className="h-full w-full object-cover" />
+                      <img
+                        src={logoUrl}
+                        alt="Logo Sekolah"
+                        className="h-full w-full object-contain"
+                      />
                     ) : (
-                      "LOGO"
+                      <div className="flex h-11 w-11 items-center justify-center rounded-lg border border-dashed border-slate-300 bg-slate-50 text-[9px] font-extrabold text-slate-400">
+                        LOGO
+                      </div>
                     )}
                   </div>
-                  <div className="min-w-0">
-                    <div
-                      className="truncate text-sm font-extrabold uppercase tracking-wide"
-                      style={{ color: "var(--text-primary)" }}
-                    >
+
+                  <div className="min-w-0 text-center">
+                    <div className="text-[13px] font-extrabold uppercase leading-tight tracking-wide text-[#112840]">
                       {schoolName || "Nama Sekolah"}
                     </div>
-                    <div className="mt-0.5 text-[11px] leading-snug" style={{ color: "var(--text-muted)" }}>
+                    <div className="mt-0.5 text-[10px] leading-snug text-slate-500">
                       {address || "Alamat sekolah belum diisi"}
                     </div>
                   </div>
+
+                  <div aria-hidden="true" />
                 </div>
 
-                <div className="mt-3 flex items-center justify-between text-[11px]">
-                  <span className="font-bold" style={{ color: "var(--text-secondary)" }}>
-                    Tahun Pelajaran
-                  </span>
-                  <span className="tint-emerald rounded-full px-2.5 py-0.5 font-extrabold tabular-nums">
+                {/* Garis ganda khas kop surat resmi */}
+                <div className="mt-3 space-y-[2px]">
+                  <div className="h-[2.5px] w-full bg-[#112840]" />
+                  <div className="h-[1px] w-full bg-[#112840]" />
+                </div>
+
+                {/* Tahun Pelajaran */}
+                <div className="mt-3.5 flex items-center justify-between gap-2 text-[11px]">
+                  <span className="font-semibold text-slate-500">Tahun Pelajaran</span>
+                  <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 font-extrabold text-emerald-800 tabular-nums">
                     {academicYear || "2026/2027"}
                   </span>
                 </div>
               </div>
 
-              {/* Pratinjau Blok TTD Kepala Sekolah */}
-              <div
-                className="rounded-xl border bg-white p-4 text-center text-slate-900"
-                style={{ borderColor: "var(--border-subtle)" }}
-              >
-                <div className="text-[11px]">
-                  {city || "Kota"},{" "}
-                  {new Date().toLocaleDateString("id-ID", {
-                    day: "numeric",
-                    month: "long",
-                    year: "numeric",
-                  })}
+              {/* Kartu 2: Pratinjau Tanda Tangan Kepala Sekolah (terpisah dari Kop Surat) */}
+              <div className="rounded-2xl border border-slate-200/90 bg-white p-5 text-slate-900 shadow-sm">
+                <div className="mb-3 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  Tanda Tangan Kepala Sekolah
                 </div>
-                <div className="text-[11px] font-semibold">Kepala Sekolah,</div>
-                <div className="my-2 flex h-12 items-center justify-center">
-                  {principalSignatureUrl.trim() ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={principalSignatureUrl}
-                      alt="Tanda Tangan Kepala Sekolah"
-                      className="max-h-12 max-w-[140px] object-contain"
-                    />
-                  ) : (
-                    <span className="text-[10px] italic text-slate-400">
-                      (TTD belum diunggah)
-                    </span>
-                  )}
-                </div>
-                <div className="text-xs font-extrabold underline">
-                  {principalName || "Nama Kepala Sekolah"}
-                </div>
-                {principalNip.trim() && (
-                  <div className="mt-0.5 text-[10px] text-slate-600 tabular-nums">
-                    NIP. {principalNip}
+
+                <div className="flex justify-center">
+                  <div className="min-w-[180px] text-center">
+                    <div className="text-[10.5px] text-slate-600">
+                      {city || "Kota"},{" "}
+                      {new Date().toLocaleDateString("id-ID", {
+                        day: "numeric",
+                        month: "long",
+                        year: "numeric",
+                      })}
+                    </div>
+                    <div className="text-[10.5px] font-bold text-slate-800">
+                      Kepala Sekolah,
+                    </div>
+                    <div className="my-2 flex h-12 items-center justify-center">
+                      {principalSignatureUrl.trim() ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={principalSignatureUrl}
+                          alt="Tanda Tangan Kepala Sekolah"
+                          className="max-h-12 max-w-[140px] object-contain"
+                        />
+                      ) : (
+                        <span className="text-[10px] italic text-slate-400">
+                          (TTD belum diunggah)
+                        </span>
+                      )}
+                    </div>
+                    <div className="inline-block border-b border-slate-800 px-1 text-[11.5px] font-extrabold leading-tight text-[#112840]">
+                      {principalName || "Nama Kepala Sekolah"}
+                    </div>
+                    {principalNip.trim() && (
+                      <div className="mt-1 text-[10px] text-slate-500 tabular-nums">
+                        NIP. {principalNip}
+                      </div>
+                    )}
                   </div>
-                )}
+                </div>
               </div>
 
-              {/* Meta Terakhir Diperbarui */}
-              <div
-                className="flex items-center gap-3 rounded-xl border p-3.5 text-xs"
-                style={{ backgroundColor: "var(--bg-soft)", borderColor: "var(--border-subtle)" }}
-              >
-                <div className="tint-teal flex h-8 w-8 shrink-0 items-center justify-center rounded-lg">
-                  <Clock className="h-4 w-4" />
-                </div>
-                <div className="min-w-0">
-                  <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>
-                    Terakhir diperbarui
-                  </div>
-                  <div className="truncate font-bold" style={{ color: "var(--text-primary)" }}>
-                    {formatDateTimeId(orig.updated_at)}
-                  </div>
-                </div>
+              {/* Meta Terakhir Diperbarui (rata, tanpa kotak tambahan) */}
+              <div className="flex items-center justify-between gap-2 px-1 text-[11px]">
+                <span className="inline-flex items-center gap-1.5 font-medium" style={{ color: "var(--text-muted)" }}>
+                  <Clock className="h-3.5 w-3.5" />
+                  Terakhir diperbarui
+                </span>
+                <span className="font-bold tabular-nums" style={{ color: "var(--text-primary)" }}>
+                  {formatDateTimeId(orig.updated_at)}
+                </span>
               </div>
             </div>
           </aside>

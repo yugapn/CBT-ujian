@@ -13,6 +13,7 @@ import { ADMIN_MENUS } from "@/lib/admin-data";
 import { AdminHeader } from "./AdminHeader";
 import { AdminSidebar } from "./AdminSidebar";
 import { ForceChangePasswordModal } from "./ForceChangePasswordModal";
+import { PantauProvider } from "./PantauContext";
 
 interface AuthProfileState {
   id: string;
@@ -95,33 +96,35 @@ export function AdminShell({ children }: { children: ReactNode }) {
     ) ?? ADMIN_MENUS[0];
 
   return (
-    <AdminSearchContext.Provider value={{ searchQuery, setSearchQuery }}>
-      <div
-        className="admin-shell"
-        style={{ "--active-accent": activeMenu.accent } as CSSProperties}
-      >
-        <AdminSidebar
-          pathname={pathname}
-          activeMenu={activeMenu}
-          profile={profile}
-          collapsed={collapsed}
-          onToggleCollapse={() => setCollapsed((prev) => !prev)}
-          mobileOpen={mobileOpen}
-          onCloseMobile={() => setMobileOpen(false)}
-        />
-
-        <div className="flex-1 min-w-0 flex flex-col">
-          <AdminHeader
+    <PantauProvider>
+      <AdminSearchContext.Provider value={{ searchQuery, setSearchQuery }}>
+        <div
+          className="admin-shell"
+          style={{ "--active-accent": activeMenu.accent } as CSSProperties}
+        >
+          <AdminSidebar
             pathname={pathname}
             activeMenu={activeMenu}
-            searchQuery={searchQuery}
-            onSearchChange={setSearchQuery}
-            onOpenMobileMenu={() => setMobileOpen(true)}
+            profile={profile}
+            collapsed={collapsed}
+            onToggleCollapse={() => setCollapsed((prev) => !prev)}
+            mobileOpen={mobileOpen}
+            onCloseMobile={() => setMobileOpen(false)}
           />
 
-          <main className="flex-1 min-w-0 p-5 sm:p-7 flex flex-col">
-            {children}
-          </main>
+          <div className="flex-1 min-w-0 flex flex-col">
+            <AdminHeader
+              pathname={pathname}
+              activeMenu={activeMenu}
+              searchQuery={searchQuery}
+              onSearchChange={setSearchQuery}
+              onOpenMobileMenu={() => setMobileOpen(true)}
+            />
+
+            <main className="flex-1 min-w-0 p-5 sm:p-7 flex flex-col">
+              {children}
+            </main>
+          </div>
         </div>
 
         <ForceChangePasswordModal
@@ -131,7 +134,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
             setProfile((prev) => ({ ...prev, wajibGantiPassword: false }));
           }}
         />
-      </div>
-    </AdminSearchContext.Provider>
+      </AdminSearchContext.Provider>
+    </PantauProvider>
   );
 }
