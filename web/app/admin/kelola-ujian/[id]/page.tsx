@@ -20,6 +20,7 @@ export default function ExamWizardPage({
   const { id } = use(params);
   const router = useRouter();
   const [workspace, setWorkspace] = useState<CbtWorkspaceData | null>(null);
+  const [syncError, setSyncError] = useState<string>("");
 
   useEffect(() => {
     fetchWorkspaceData().then(setWorkspace);
@@ -76,15 +77,37 @@ export default function ExamWizardPage({
       saveLocalWorkspace(next);
     }
     setWorkspace(next);
-    void syncExamBundleToSupabase(next, updated);
+    const res = await syncExamBundleToSupabase(next, updated);
+    if (!res.ok) {
+      setSyncError(`Gagal menyimpan perubahan ke database: ${res.error ?? "Terjadi kesalahan."}`);
+    } else {
+      setSyncError("");
+    }
   };
 
   return (
-    <ExamWizard
-      bundle={bundle}
-      workspace={workspace}
-      onUpdateBundle={handleUpdateBundle}
-      onClose={() => router.push("/admin/kelola-ujian")}
-    />
+    <div className="flex flex-col gap-4">
+      {syncError && (
+        <div
+          className="tint-coral flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-xs font-semibold"
+          style={{ borderColor: "rgba(208, 81, 81, 0.55)" }}
+        >
+          <span>{syncError}</span>
+          <button
+            type="button"
+            onClick={() => setSyncError("")}
+            className="underline cursor-pointer shrink-0"
+          >
+            Tutup
+          </button>
+        </div>
+      )}
+      <ExamWizard
+        bundle={bundle}
+        workspace={workspace}
+        onUpdateBundle={handleUpdateBundle}
+        onClose={() => router.push("/admin/kelola-ujian")}
+      />
+    </div>
   );
 }

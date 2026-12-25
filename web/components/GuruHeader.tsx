@@ -1,7 +1,7 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { ChevronDown, PanelLeftOpen, Search } from "lucide-react";
+import { useEffect, useState } from "react";
+import { ChevronDown, Clock, PanelLeftOpen, RefreshCw } from "lucide-react";
 import type { GuruAccount, GuruMenuItem } from "@/lib/guru-data";
 import { ThemeToggle } from "./ThemeToggle";
 
@@ -11,23 +11,47 @@ interface GuruHeaderProps {
   activeMenu: GuruMenuItem;
   selectedSubject: string;
   onSubjectChange: (subject: string) => void;
-  searchQuery: string;
-  onSearchChange: (q: string) => void;
+  searchQuery?: string;
+  onSearchChange?: (q: string) => void;
   onOpenMobileMenu: () => void;
 }
 
+function formatLiveClockId(d: Date): string {
+  const datePart = d.toLocaleDateString("id-ID", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+  });
+  const timePart = d.toLocaleTimeString("id-ID", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
+  return `${datePart} • ${timePart} WIB`;
+}
+
 export function GuruHeader({
-  pathname,
   account,
   activeMenu,
   selectedSubject,
   onSubjectChange,
-  searchQuery,
-  onSearchChange,
   onOpenMobileMenu,
 }: GuruHeaderProps) {
-  const router = useRouter();
   const hasTwoSubjects = account.subjects.length > 1;
+  const [clockLabel, setClockLabel] = useState<string>("");
+  const [refreshing, setRefreshing] = useState(false);
+
+  useEffect(() => {
+    const updateClock = () => setClockLabel(formatLiveClockId(new Date()));
+    updateClock();
+    const timer = window.setInterval(updateClock, 15_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const handleRefresh = () => {
+    setRefreshing(true);
+    window.location.reload();
+  };
 
   return (
     <header className="admin-header px-5 sm:px-7 py-4 flex flex-wrap items-center justify-between gap-3">
@@ -95,23 +119,32 @@ export function GuruHeader({
           </span>
         )}
 
-        {/* Pencarian */}
-        <div className="relative hidden sm:flex items-center">
-          <Search
-            className="pointer-events-none absolute left-3.5 h-4 w-4"
-            style={{ color: "var(--text-muted)" }}
-          />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => {
-              onSearchChange(e.target.value);
-              if (pathname !== "/guru") router.push("/guru");
+        {/* Jam & Tanggal Live (WIB) */}
+        {clockLabel && (
+          <div
+            className="hidden sm:inline-flex items-center gap-1.5 rounded-full border px-3 h-9 text-xs font-semibold tabular-nums whitespace-nowrap"
+            style={{
+              backgroundColor: "var(--bg-card)",
+              borderColor: "var(--border-subtle)",
+              color: "var(--text-secondary)",
             }}
-            placeholder="Cari paket soal..."
-            className="control-input h-9 w-48 md:w-56 pl-9 pr-3 text-xs"
-          />
-        </div>
+            aria-label="Waktu saat ini"
+          >
+            <Clock className="h-3.5 w-3.5 text-[#81B4B5]" aria-hidden="true" />
+            <span>{clockLabel}</span>
+          </div>
+        )}
+
+        {/* Tombol Refresh */}
+        <button
+          type="button"
+          onClick={handleRefresh}
+          aria-label="Muat ulang halaman"
+          title="Muat ulang data"
+          className="icon-circle cursor-pointer"
+        >
+          <RefreshCw className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`} />
+        </button>
 
         <ThemeToggle compact />
       </div>

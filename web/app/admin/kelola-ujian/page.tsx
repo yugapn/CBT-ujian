@@ -86,6 +86,7 @@ export default function KelolaUjianPage() {
   const [editAllocExam, setEditAllocExam] = useState<ExamBundle | null>(null);
   const [copyModalOpen, setCopyModalOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<ExamBundle | null>(null);
+  const [syncError, setSyncError] = useState<string>("");
 
   useEffect(() => {
     fetchWorkspaceData().then(setWorkspace);
@@ -151,7 +152,12 @@ export default function KelolaUjianPage() {
       saveLocalWorkspace(next);
     }
     setWorkspace(next);
-    void syncExamBundleToSupabase(next, updated);
+    const res = await syncExamBundleToSupabase(next, updated);
+    if (!res.ok) {
+      setSyncError(`Gagal menyimpan perubahan ke database: ${res.error ?? "Terjadi kesalahan."}`);
+    } else {
+      setSyncError("");
+    }
   };
 
   const handleCreateExam = () => {
@@ -183,7 +189,13 @@ export default function KelolaUjianPage() {
   };
 
   const handleDeleteExam = async (target: ExamBundle) => {
-    await deleteExamFromSupabase(workspace, target.exam.id);
+    const delRes = await deleteExamFromSupabase(workspace, target.exam.id);
+    if (!delRes.ok) {
+      setSyncError(`Gagal menghapus ujian di database: ${delRes.error ?? "Terjadi kesalahan."}`);
+      setDeleteTarget(null);
+      return;
+    }
+    setSyncError("");
     let next: CbtWorkspaceData = {
       ...workspace,
       exams: workspace.exams.filter((b) => b.exam.id !== target.exam.id),
@@ -256,6 +268,22 @@ export default function KelolaUjianPage() {
 
   return (
     <div className="flex flex-col gap-5">
+      {syncError && (
+        <div
+          className="tint-coral flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-xs font-semibold"
+          style={{ borderColor: "rgba(208, 81, 81, 0.55)" }}
+        >
+          <span>{syncError}</span>
+          <button
+            type="button"
+            onClick={() => setSyncError("")}
+            className="underline cursor-pointer shrink-0"
+          >
+            Tutup
+          </button>
+        </div>
+      )}
+
       {/* Mini KPI Summary Cards */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className="kpi-card kpi-navy flex items-center justify-between gap-3 p-4">

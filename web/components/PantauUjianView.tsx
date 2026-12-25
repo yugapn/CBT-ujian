@@ -200,152 +200,11 @@ export function PantauUjianView() {
     nameQuery.trim().length > 0;
 
   return (
-    <div className="flex flex-col gap-5">
-      {/* F-088: Pilih ujian berlangsung & filter responsif */}
-      <section className="surface-card p-4 sm:p-5 space-y-3.5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <p className="text-xs font-bold" style={{ color: "var(--text-muted)" }}>
-              F-088 • Mode Preview Lokal (Siap disambungkan ke Supabase Realtime)
-            </p>
-            <h2 className="text-base font-extrabold" style={{ color: "var(--text-primary)" }}>
-              Pilih Ujian &amp; Filter Ruangan
-            </h2>
-          </div>
-          {hasFilter && (
-            <button
-              type="button"
-              onClick={resetAllFilters}
-              className="rounded-full border px-3 py-1.5 text-xs font-semibold cursor-pointer"
-              style={{
-                borderColor: "var(--border-subtle)",
-                color: "var(--text-secondary)",
-                backgroundColor: "var(--bg-soft)",
-              }}
-            >
-              Reset Filter
-            </button>
-          )}
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
-          <select
-            value={selectedExamId}
-            onChange={(e) => {
-              setSelectedExamId(e.target.value);
-              resetAllFilters();
-            }}
-            aria-label="Pilih ujian berlangsung"
-            className="control-input h-9 px-3 text-xs font-bold"
-          >
-            {ACTIVE_EXAMS.map((ex) => (
-              <option key={ex.id} value={ex.id}>
-                {ex.name}
-              </option>
-            ))}
-          </select>
-
-          <select
-            value={sessionFilter}
-            onChange={(e) => setSessionFilter(e.target.value)}
-            aria-label="Filter sesi"
-            className="control-input h-9 px-3 text-xs"
-          >
-            <option value="all">Semua Sesi</option>
-            {filterOptions.sessions.map((s) => (
-              <option key={s} value={s}>
-                {s}
-              </option>
-            ))}
-          </select>
-
-          <select
-            value={roomFilter}
-            onChange={(e) => setRoomFilter(e.target.value)}
-            aria-label="Filter ruangan"
-            className="control-input h-9 px-3 text-xs"
-          >
-            <option value="all">Semua Ruangan</option>
-            {filterOptions.rooms.map((r) => (
-              <option key={r} value={r}>
-                {r}
-              </option>
-            ))}
-          </select>
-
-          <select
-            value={classFilter}
-            onChange={(e) => setClassFilter(e.target.value)}
-            aria-label="Filter kelas"
-            className="control-input h-9 px-3 text-xs"
-          >
-            <option value="all">Semua Kelas</option>
-            {filterOptions.classes.map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            ))}
-          </select>
-
-          <select
-            value={subjectFilter}
-            onChange={(e) => setSubjectFilter(e.target.value)}
-            aria-label="Filter mapel"
-            className="control-input h-9 px-3 text-xs"
-          >
-            <option value="all">Semua Mapel</option>
-            {filterOptions.subjects.map((m) => (
-              <option key={m} value={m}>
-                {m}
-              </option>
-            ))}
-          </select>
-        </div>
-      </section>
-
-      {/* F-089: 7 Angka Ringkasan Status (klik untuk filter tabel) */}
-      <section className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-7 gap-2.5">
-        {STATUS_META.map((meta) => {
-          const active = statusFilter === meta.key;
-          return (
-            <button
-              key={meta.key}
-              type="button"
-              onClick={() => {
-                setStatusFilter(active ? "all" : meta.key);
-                setActiveTab("peserta");
-              }}
-              className={`surface-card p-3 text-left transition-all cursor-pointer ${
-                active ? "ring-2 ring-[#D05151]" : "hover:-translate-y-0.5"
-              }`}
-            >
-              <div className="flex items-center justify-between gap-1">
-                <span
-                  className="inline-block h-2.5 w-2.5 rounded-full shrink-0"
-                  style={{ backgroundColor: meta.color }}
-                />
-                <span
-                  className="text-xl font-extrabold tabular"
-                  style={{ color: "var(--text-primary)" }}
-                >
-                  {statusCounts[meta.key]}
-                </span>
-              </div>
-              <p
-                className="mt-1.5 text-[11px] font-semibold truncate"
-                style={{ color: "var(--text-muted)" }}
-              >
-                {meta.label}
-              </p>
-            </button>
-          );
-        })}
-      </section>
-
-      {/* Tab Utama: Peserta, Buka Kunci, Laporan Pengawas */}
+    <div className="flex flex-col gap-4">
+      {/* Toolbar Atas: Tab Utama + Pilih Ujian (satu baris rapi, tanpa kotak filter besar) */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div
-          className="inline-flex flex-wrap rounded-2xl border p-1 gap-1"
+          className="inline-flex flex-wrap rounded-xl border p-1 gap-1"
           style={{
             backgroundColor: "var(--bg-card)",
             borderColor: "var(--border-subtle)",
@@ -354,27 +213,38 @@ export function PantauUjianView() {
           <button
             type="button"
             onClick={() => setActiveTab("peserta")}
-            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold cursor-pointer ${
-              activeTab === "peserta"
-                ? "bg-[#112840] text-white"
-                : "text-[var(--text-secondary)]"
-            }`}
+            className="inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-bold cursor-pointer transition whitespace-nowrap"
+            style={{
+              backgroundColor: activeTab === "peserta" ? "var(--btn-primary-bg)" : "transparent",
+              color: activeTab === "peserta" ? "var(--btn-primary-text)" : "var(--text-secondary)",
+            }}
           >
             <Users className="h-3.5 w-3.5" />
-            Peserta ({visibleParticipants.length})
+            <span>Peserta</span>
+            <span
+              className="rounded-md px-1.5 py-0.5 text-[10px] font-bold tabular"
+              style={{
+                backgroundColor:
+                  activeTab === "peserta"
+                    ? "color-mix(in srgb, currentColor 16%, transparent)"
+                    : "var(--bg-soft)",
+              }}
+            >
+              {visibleParticipants.length}
+            </span>
           </button>
 
           <button
             type="button"
             onClick={() => setActiveTab("unlock")}
-            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold cursor-pointer ${
-              activeTab === "unlock"
-                ? "bg-[#112840] text-white"
-                : "text-[var(--text-secondary)]"
-            }`}
+            className="inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-bold cursor-pointer transition whitespace-nowrap"
+            style={{
+              backgroundColor: activeTab === "unlock" ? "var(--btn-primary-bg)" : "transparent",
+              color: activeTab === "unlock" ? "var(--btn-primary-text)" : "var(--text-secondary)",
+            }}
           >
             <LockKeyholeOpen className="h-3.5 w-3.5" />
-            Permintaan Buka Kunci
+            <span>Buka Kunci</span>
             {pendingUnlockCount > 0 && (
               <span className="rounded-full bg-[#D05151] px-2 py-0.5 text-[10px] font-bold text-white tabular">
                 {pendingUnlockCount}
@@ -385,38 +255,193 @@ export function PantauUjianView() {
           <button
             type="button"
             onClick={() => setActiveTab("laporan")}
-            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold cursor-pointer ${
-              activeTab === "laporan"
-                ? "bg-[#112840] text-white"
-                : "text-[var(--text-secondary)]"
-            }`}
+            className="inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-bold cursor-pointer transition whitespace-nowrap"
+            style={{
+              backgroundColor: activeTab === "laporan" ? "var(--btn-primary-bg)" : "transparent",
+              color: activeTab === "laporan" ? "var(--btn-primary-text)" : "var(--text-secondary)",
+            }}
           >
             <FileText className="h-3.5 w-3.5" />
-            Laporan Pengawas
+            <span>Laporan Pengawas</span>
             {newReportCount > 0 && (
-              <span className="rounded-full bg-[#C2781F] px-2 py-0.5 text-[10px] font-bold text-white tabular">
+              <span className="rounded-full bg-[#DDA458] px-2 py-0.5 text-[10px] font-bold text-[#112840] tabular">
                 {newReportCount}
               </span>
             )}
           </button>
         </div>
 
-        {activeTab === "peserta" && (
-          <div className="relative flex items-center w-full sm:w-64">
-            <Search
-              className="pointer-events-none absolute left-3.5 h-4 w-4"
-              style={{ color: "var(--text-muted)" }}
-            />
-            <input
-              type="text"
-              value={nameQuery}
-              onChange={(e) => setNameQuery(e.target.value)}
-              placeholder="Cari nama atau NIS siswa..."
-              className="control-input h-9 w-full pl-9 pr-3 text-xs"
-            />
-          </div>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="tint-amber rounded-full px-2.5 py-1 text-[10px] font-bold whitespace-nowrap">
+            Preview Lokal
+          </span>
+          <select
+            value={selectedExamId}
+            onChange={(e) => {
+              setSelectedExamId(e.target.value);
+              resetAllFilters();
+            }}
+            aria-label="Pilih ujian berlangsung"
+            className="rounded-xl border px-3.5 py-2 text-xs font-bold outline-none focus:ring-2 focus:ring-[#81B4B5]"
+            style={{
+              backgroundColor: "var(--bg-card)",
+              borderColor: "var(--border-subtle)",
+              color: "var(--text-primary)",
+            }}
+          >
+            {ACTIVE_EXAMS.map((ex) => (
+              <option key={ex.id} value={ex.id}>
+                {ex.name}
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
+
+      {/* 7 Status Ringkas — satu baris penuh di laptop/desktop (tanpa lubang kosong) */}
+      <section className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">
+        {STATUS_META.map((meta) => {
+          const active = statusFilter === meta.key;
+          return (
+            <button
+              key={meta.key}
+              type="button"
+              onClick={() => {
+                setStatusFilter(active ? "all" : meta.key);
+                setActiveTab("peserta");
+              }}
+              className={`surface-card flex flex-col justify-between gap-2 px-3.5 py-3 text-left transition-all cursor-pointer ${
+                active ? "ring-2 ring-[#D05151] -translate-y-0.5" : "hover:-translate-y-0.5"
+              }`}
+              style={{
+                borderLeft: `3px solid ${meta.color}`,
+                backgroundColor: active
+                  ? `color-mix(in srgb, ${meta.color} 14%, var(--bg-card))`
+                  : "var(--bg-card)",
+              }}
+            >
+              <span
+                className="text-[11px] font-bold leading-tight truncate"
+                style={{ color: "var(--text-muted)" }}
+              >
+                {meta.label}
+              </span>
+              <span
+                className="text-2xl font-extrabold tabular leading-none"
+                style={{ color: meta.color }}
+              >
+                {statusCounts[meta.key]}
+              </span>
+            </button>
+          );
+        })}
+      </section>
+
+      {/* Filter & Pencarian Ringkas (sebaris di atas tabel Peserta) */}
+      {activeTab === "peserta" && (
+        <div className="surface-card flex flex-wrap items-center justify-between gap-2.5 p-3.5">
+          <div className="flex flex-1 flex-wrap items-center gap-2">
+            <div className="relative flex min-w-[200px] flex-1 max-w-xs items-center">
+              <Search
+                className="pointer-events-none absolute left-3 h-3.5 w-3.5"
+                style={{ color: "var(--text-muted)" }}
+              />
+              <input
+                type="text"
+                value={nameQuery}
+                onChange={(e) => setNameQuery(e.target.value)}
+                placeholder="Cari nama atau NIS siswa..."
+                className="w-full rounded-xl border py-2 pl-9 pr-3 text-xs outline-none focus:ring-2 focus:ring-[#81B4B5]"
+                style={{
+                  backgroundColor: "var(--bg-panel)",
+                  borderColor: "var(--border-subtle)",
+                  color: "var(--text-primary)",
+                }}
+              />
+            </div>
+
+            <select
+              value={roomFilter}
+              onChange={(e) => setRoomFilter(e.target.value)}
+              aria-label="Filter ruangan"
+              className="rounded-xl border px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-[#81B4B5]"
+              style={{
+                backgroundColor: "var(--bg-panel)",
+                borderColor: "var(--border-subtle)",
+                color: "var(--text-primary)",
+              }}
+            >
+              <option value="all">Semua Ruangan</option>
+              {filterOptions.rooms.map((r) => (
+                <option key={r} value={r}>
+                  {r}
+                </option>
+              ))}
+            </select>
+
+            <select
+              value={classFilter}
+              onChange={(e) => setClassFilter(e.target.value)}
+              aria-label="Filter kelas"
+              className="rounded-xl border px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-[#81B4B5]"
+              style={{
+                backgroundColor: "var(--bg-panel)",
+                borderColor: "var(--border-subtle)",
+                color: "var(--text-primary)",
+              }}
+            >
+              <option value="all">Semua Kelas</option>
+              {filterOptions.classes.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+
+            <select
+              value={subjectFilter}
+              onChange={(e) => setSubjectFilter(e.target.value)}
+              aria-label="Filter mapel"
+              className="rounded-xl border px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-[#81B4B5]"
+              style={{
+                backgroundColor: "var(--bg-panel)",
+                borderColor: "var(--border-subtle)",
+                color: "var(--text-primary)",
+              }}
+            >
+              <option value="all">Semua Mapel</option>
+              {filterOptions.subjects.map((m) => (
+                <option key={m} value={m}>
+                  {m}
+                </option>
+              ))}
+            </select>
+
+            {hasFilter && (
+              <button
+                type="button"
+                onClick={resetAllFilters}
+                className="inline-flex items-center gap-1 rounded-xl border px-3 py-2 text-xs font-semibold cursor-pointer hover:opacity-80"
+                style={{
+                  backgroundColor: "var(--bg-panel)",
+                  borderColor: "var(--border-subtle)",
+                  color: "var(--text-secondary)",
+                }}
+              >
+                <RotateCcw className="h-3 w-3" />
+                Reset
+              </button>
+            )}
+          </div>
+
+          <span
+            className="text-[11px] font-semibold tabular whitespace-nowrap"
+            style={{ color: "var(--text-muted)" }}
+          >
+            {visibleParticipants.length} peserta
+          </span>
+        </div>
+      )}
 
       {/* TAB 1: TABEL PESERTA (F-090, F-091, F-094–F-097) */}
       {activeTab === "peserta" && (
@@ -424,22 +449,15 @@ export function PantauUjianView() {
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse min-w-[760px]">
               <thead>
-                <tr
-                  className="border-b text-[11px] font-bold uppercase tracking-wide"
-                  style={{
-                    backgroundColor: "var(--bg-soft)",
-                    borderColor: "var(--divider)",
-                    color: "var(--text-muted)",
-                  }}
-                >
-                  <th className="px-4 py-3">Peserta</th>
-                  <th className="px-4 py-3">Kelas / Ruang</th>
-                  <th className="px-4 py-3">Mapel</th>
-                  <th className="px-4 py-3">Progres</th>
-                  <th className="px-4 py-3">Sisa Waktu</th>
-                  <th className="px-4 py-3">Pelanggaran</th>
-                  <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3 text-right">Aksi Admin</th>
+                <tr className="thead-nilai text-[11px] font-bold uppercase tracking-wider">
+                  <th className="px-4 py-3.5 whitespace-nowrap">Peserta</th>
+                  <th className="px-4 py-3.5 whitespace-nowrap">Kelas / Ruang</th>
+                  <th className="px-4 py-3.5 whitespace-nowrap">Mapel</th>
+                  <th className="px-4 py-3.5 whitespace-nowrap">Progres</th>
+                  <th className="px-4 py-3.5 whitespace-nowrap">Sisa Waktu</th>
+                  <th className="px-4 py-3.5 whitespace-nowrap">Pelanggaran</th>
+                  <th className="px-4 py-3.5 whitespace-nowrap">Status</th>
+                  <th className="px-4 py-3.5 text-right whitespace-nowrap">Aksi Admin</th>
                 </tr>
               </thead>
               <tbody>
@@ -562,39 +580,39 @@ export function PantauUjianView() {
                           </button>
                         </td>
 
-                        <td className="px-4 py-3">
+                        <td className="px-4 py-3.5">
                           <div className="flex flex-col items-start gap-1">
                             <span
-                              className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-bold"
+                              className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-bold whitespace-nowrap"
                               style={{ backgroundColor: meta.bgLight, color: meta.color }}
                             >
                               {meta.label}
                             </span>
                             {p.status === "selesai" && p.verificationFlag === "tanpa_verif" && (
-                              <span className="rounded-full bg-[#C2781F]/15 px-2 py-0.5 text-[10px] font-bold text-[#B06D1A]">
+                              <span className="tint-amber rounded-full px-2 py-0.5 text-[10px] font-bold whitespace-nowrap">
                                 Tanpa verif
                               </span>
                             )}
                             {p.status === "selesai" && p.verificationFlag === "verif_admin" && (
-                              <span className="rounded-full bg-[#81B4B5]/25 px-2 py-0.5 text-[10px] font-bold text-[#1E6A6C]">
+                              <span className="tint-emerald rounded-full px-2 py-0.5 text-[10px] font-bold whitespace-nowrap">
                                 Verif admin
                               </span>
                             )}
                           </div>
                         </td>
 
-                        <td className="px-4 py-3">
+                        <td className="px-4 py-3.5">
                           <div className="flex flex-wrap justify-end gap-1.5">
                             {canAddTime && (
                               <button
                                 type="button"
                                 onClick={() => openActionModal("add_time", p)}
-                                title="Tambah Waktu (F-094)"
-                                className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[10px] font-bold cursor-pointer"
+                                title="Tambah Waktu"
+                                className="inline-flex whitespace-nowrap items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold cursor-pointer transition hover:opacity-80"
                                 style={{
                                   borderColor: "var(--border-subtle)",
                                   color: "var(--text-secondary)",
-                                  backgroundColor: "var(--bg-card)",
+                                  backgroundColor: "var(--bg-panel)",
                                 }}
                               >
                                 <Clock className="h-3 w-3" /> +Waktu
@@ -604,12 +622,12 @@ export function PantauUjianView() {
                               <button
                                 type="button"
                                 onClick={() => openActionModal("reset_session", p)}
-                                title="Reset Sesi (F-095)"
-                                className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[10px] font-bold cursor-pointer"
+                                title="Reset Sesi"
+                                className="inline-flex whitespace-nowrap items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold cursor-pointer transition hover:opacity-80"
                                 style={{
                                   borderColor: "var(--border-subtle)",
                                   color: "var(--text-secondary)",
-                                  backgroundColor: "var(--bg-card)",
+                                  backgroundColor: "var(--bg-panel)",
                                 }}
                               >
                                 <RotateCcw className="h-3 w-3" /> Reset
@@ -619,8 +637,8 @@ export function PantauUjianView() {
                               <button
                                 type="button"
                                 onClick={() => openActionModal("mark_finished", p)}
-                                title="Tandai Selesai (F-096)"
-                                className="inline-flex items-center gap-1 rounded-full bg-[#81B4B5]/25 px-2.5 py-1 text-[10px] font-bold text-[#1E6A6C] cursor-pointer"
+                                title="Tandai Selesai"
+                                className="tint-teal inline-flex whitespace-nowrap items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-bold cursor-pointer transition hover:opacity-85"
                               >
                                 <CheckCircle2 className="h-3 w-3" /> Selesai
                               </button>
@@ -629,8 +647,8 @@ export function PantauUjianView() {
                               <button
                                 type="button"
                                 onClick={() => openActionModal("decide_verif", p)}
-                                title="Putuskan Status (F-097)"
-                                className="inline-flex items-center gap-1 rounded-full bg-[#D05151]/15 px-2.5 py-1 text-[10px] font-bold text-[#D05151] cursor-pointer"
+                                title="Putuskan Status"
+                                className="tint-coral inline-flex whitespace-nowrap items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-bold cursor-pointer transition hover:opacity-85"
                               >
                                 <ShieldAlert className="h-3 w-3" /> Putuskan
                               </button>
@@ -648,7 +666,7 @@ export function PantauUjianView() {
             className="border-t px-4 py-2.5 text-[11px]"
             style={{ borderColor: "var(--divider)", color: "var(--text-muted)" }}
           >
-            Klik nama siswa untuk melihat riwayat pelanggaran &amp; buka kunci (F-091). Jawaban siswa tidak ditampilkan di panel admin (F-090).
+            Klik nama siswa untuk melihat riwayat pelanggaran &amp; buka kunci. Jawaban siswa tidak ditampilkan di panel admin.
           </div>
         </section>
       )}
@@ -688,9 +706,7 @@ export function PantauUjianView() {
                     <div className="pt-1 flex flex-wrap items-center gap-2 text-[11px]">
                       <span
                         className={`rounded-full px-2.5 py-0.5 font-bold ${
-                          req.status === "unlocked"
-                            ? "bg-[#81B4B5]/25 text-[#1E6A6C]"
-                            : "bg-[#D05151]/15 text-[#D05151]"
+                          req.status === "unlocked" ? "tint-emerald" : "tint-coral"
                         }`}
                       >
                         {req.status === "unlocked" ? "Dibuka" : "Ditolak"} • {req.decidedAt}
@@ -745,9 +761,7 @@ export function PantauUjianView() {
                   <div className="flex flex-wrap items-center gap-2">
                     <span
                       className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
-                        rep.status === "baru"
-                          ? "bg-[#C2781F]/20 text-[#B06D1A]"
-                          : "bg-[#81B4B5]/25 text-[#1E6A6C]"
+                        rep.status === "baru" ? "tint-amber" : "tint-emerald"
                       }`}
                     >
                       {rep.status === "baru" ? "Baru" : `Ditangani • ${rep.handledAt}`}
@@ -859,7 +873,7 @@ export function PantauUjianView() {
 
             <div className="space-y-2">
               <h4 className="text-xs font-bold" style={{ color: "var(--text-primary)" }}>
-                Riwayat Pelanggaran (F-091)
+                Riwayat Pelanggaran
               </h4>
               {detailParticipant.violations.length === 0 ? (
                 <p className="text-xs" style={{ color: "var(--text-muted)" }}>
@@ -905,9 +919,13 @@ export function PantauUjianView() {
                     }}
                   >
                     <div className="flex items-center justify-between">
-                      <strong className={h.decision === "dibuka" ? "text-[#1E6A6C]" : "text-[#D05151]"}>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                          h.decision === "dibuka" ? "tint-emerald" : "tint-coral"
+                        }`}
+                      >
                         {h.decision === "dibuka" ? "Dibuka" : "Ditolak"} ({h.kendala})
-                      </strong>
+                      </span>
                       <span style={{ color: "var(--text-muted)" }}>{h.time}</span>
                     </div>
                     <p style={{ color: "var(--text-secondary)" }}>
@@ -947,7 +965,7 @@ export function PantauUjianView() {
             <div className="flex items-start justify-between gap-2">
               <div>
                 <h3 className="text-base font-extrabold" style={{ color: "var(--text-primary)" }}>
-                  Keputusan Buka Kunci (F-093)
+                  Keputusan Buka Kunci
                 </h3>
                 <p className="text-xs" style={{ color: "var(--text-muted)" }}>
                   {unlockModalReq.name} • {unlockModalReq.className} ({unlockModalReq.room})
@@ -1067,10 +1085,10 @@ export function PantauUjianView() {
             <div className="flex items-start justify-between gap-2">
               <div>
                 <h3 className="text-base font-extrabold" style={{ color: "var(--text-primary)" }}>
-                  {actionModal.kind === "add_time" && "Tambah Waktu (F-094)"}
-                  {actionModal.kind === "reset_session" && "Reset Sesi (F-095)"}
-                  {actionModal.kind === "mark_finished" && "Tandai Selesai (F-096)"}
-                  {actionModal.kind === "decide_verif" && "Putuskan Status (F-097)"}
+                  {actionModal.kind === "add_time" && "Tambah Waktu"}
+                  {actionModal.kind === "reset_session" && "Reset Sesi"}
+                  {actionModal.kind === "mark_finished" && "Tandai Selesai"}
+                  {actionModal.kind === "decide_verif" && "Putuskan Status"}
                 </h3>
                 <p className="text-xs" style={{ color: "var(--text-muted)" }}>
                   {actionModal.participant.name} • {actionModal.participant.room}
@@ -1103,14 +1121,14 @@ export function PantauUjianView() {
             )}
 
             {actionModal.kind === "reset_session" && (
-              <p className="rounded-xl bg-[#C2781F]/15 px-3 py-2 text-xs text-[#B06D1A]">
+              <p className="tint-amber rounded-xl px-3 py-2 text-xs">
                 HP lama dipaksa keluar dan sisa waktu dipulihkan dari server. Reset sesi{" "}
                 <strong>tidak membuka kunci</strong> jika siswa sedang Terkunci.
               </p>
             )}
 
             {actionModal.kind === "mark_finished" && (
-              <p className="rounded-xl bg-[#81B4B5]/20 px-3 py-2 text-xs text-[#1E6A6C]">
+              <p className="tint-teal rounded-xl px-3 py-2 text-xs">
                 Jawaban tersimpan dijadikan final dan siswa diberi tanda <strong>Verif admin</strong>.
               </p>
             )}

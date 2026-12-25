@@ -1,34 +1,57 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { Bell, Check, PanelLeftOpen, Search, XCircle } from "lucide-react";
+import { Bell, Check, Clock, PanelLeftOpen, RefreshCw, XCircle } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import type { AdminMenuItem } from "@/lib/admin-data";
+import { type AdminMenuItem } from "@/lib/admin-data";
 import { usePantau } from "./PantauContext";
 import { ThemeToggle } from "./ThemeToggle";
 
 interface AdminHeaderProps {
   pathname: string;
   activeMenu: AdminMenuItem;
-  searchQuery: string;
-  onSearchChange: (q: string) => void;
+  searchQuery?: string;
+  onSearchChange?: (q: string) => void;
   onOpenMobileMenu: () => void;
 }
 
+function formatLiveClockId(d: Date): string {
+  const datePart = d.toLocaleDateString("id-ID", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+  });
+  const timePart = d.toLocaleTimeString("id-ID", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
+  return `${datePart} • ${timePart} WIB`;
+}
+
 export function AdminHeader({
-  pathname,
   activeMenu,
-  searchQuery,
-  onSearchChange,
   onOpenMobileMenu,
 }: AdminHeaderProps) {
-  const router = useRouter();
   const { unlockRequests, pendingUnlockCount, decideUnlock } = usePantau();
   const [notifOpen, setNotifOpen] = useState(false);
+  const [clockLabel, setClockLabel] = useState<string>("");
+  const [refreshing, setRefreshing] = useState(false);
   const notifRef = useRef<HTMLDivElement>(null);
 
   const pendingCount = pendingUnlockCount;
+
+  useEffect(() => {
+    const updateClock = () => setClockLabel(formatLiveClockId(new Date()));
+    updateClock();
+    const timer = window.setInterval(updateClock, 15_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const handleRefresh = () => {
+    setRefreshing(true);
+    window.location.reload();
+  };
 
   useEffect(() => {
     const onOutside = (e: MouseEvent) => {
@@ -86,23 +109,32 @@ export function AdminHeader({
       </div>
 
       <div className="flex items-center gap-2.5">
-        {/* Pencarian */}
-        <div className="relative hidden sm:flex items-center">
-          <Search
-            className="pointer-events-none absolute left-3.5 h-4 w-4"
-            style={{ color: "var(--text-muted)" }}
-          />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => {
-              onSearchChange(e.target.value);
-              if (pathname !== "/admin") router.push("/admin");
+        {/* Jam & Tanggal Live (WIB) */}
+        {clockLabel && (
+          <div
+            className="hidden sm:inline-flex items-center gap-1.5 rounded-full border px-3 h-9 text-xs font-semibold tabular-nums whitespace-nowrap"
+            style={{
+              backgroundColor: "var(--bg-card)",
+              borderColor: "var(--border-subtle)",
+              color: "var(--text-secondary)",
             }}
-            placeholder="Cari ujian, ruang..."
-            className="control-input h-9 w-48 md:w-56 pl-9 pr-3 text-xs"
-          />
-        </div>
+            aria-label="Waktu saat ini"
+          >
+            <Clock className="h-3.5 w-3.5 text-[#81B4B5]" aria-hidden="true" />
+            <span>{clockLabel}</span>
+          </div>
+        )}
+
+        {/* Tombol Refresh */}
+        <button
+          type="button"
+          onClick={handleRefresh}
+          aria-label="Muat ulang halaman"
+          title="Muat ulang data"
+          className="icon-circle cursor-pointer"
+        >
+          <RefreshCw className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`} />
+        </button>
 
         <ThemeToggle compact />
 
@@ -212,7 +244,7 @@ export function AdminHeader({
               <Link
                 href="/admin/pantau-ujian"
                 onClick={() => setNotifOpen(false)}
-                className="mt-3 block w-full rounded-full border py-1.5 text-center text-[11px] font-bold"
+                className="mt-3 block w-full rounded-full border py-1.5 text-center text-[11px] font-bold transition hover:opacity-80"
                 style={{
                   borderColor: "var(--border-subtle)",
                   color: "var(--text-secondary)",

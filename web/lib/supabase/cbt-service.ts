@@ -57,7 +57,10 @@ export function generateQrToken(): string {
     crypto.getRandomValues(arr);
     return Array.from(arr, (b) => b.toString(16).padStart(2, "0")).join("");
   }
-  return `qr-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID().replace(/-/g, "");
+  }
+  throw new Error("Web Crypto API tidak tersedia untuk membuat token QR yang aman.");
 }
 
 export function computeAutomaticExamStatus(
