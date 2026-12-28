@@ -12,8 +12,8 @@ import {
 import { ADMIN_MENUS } from "@/lib/admin-data";
 import { AdminHeader } from "./AdminHeader";
 import { AdminSidebar } from "./AdminSidebar";
-import { PantauProvider } from "./PantauContext";
 import { ForceChangePasswordModal } from "./ForceChangePasswordModal";
+import { PantauProvider } from "./PantauContext";
 
 interface AuthProfileState {
   id: string;
