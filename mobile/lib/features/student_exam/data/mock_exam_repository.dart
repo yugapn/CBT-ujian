@@ -245,31 +245,84 @@ class MockStudentExamRepository implements StudentExamRepository {
     _violationCount = 0;
     final serverNow = DateTime.now();
     // Urutan soal & opsi diacak per siswa (F-062), TANPA kunci jawaban (F-036).
-    final rawQuestions = <({String id, String text, List<String> opts})>[
+    final rawQuestions = <({
+      String id,
+      String text,
+      String? imageUrl,
+      List<({String text, String? imageUrl})> opts,
+    })>[
       (
         id: 'q-1',
         text: 'Jika matriks A = [[2, 1], [3, 4]], nilai determinan A adalah...',
-        opts: ['5', '8', '11', '3', '-5'],
+        imageUrl: null,
+        opts: [
+          (text: '5', imageUrl: null),
+          (text: '8', imageUrl: null),
+          (text: '11', imageUrl: null),
+          (text: '3', imageUrl: null),
+          (text: '-5', imageUrl: null),
+        ],
       ),
       (
         id: 'q-2',
         text: 'Nilai dari sin 30° + cos 60° sama dengan...',
-        opts: ['1', '1/2', '√3', '0', '2'],
+        imageUrl: null,
+        opts: [
+          (text: '1', imageUrl: null),
+          (text: '1/2', imageUrl: null),
+          (text: '√3', imageUrl: null),
+          (text: '0', imageUrl: null),
+          (text: '2', imageUrl: null),
+        ],
       ),
       (
         id: 'q-3',
         text: 'Akar-akar persamaan kuadrat x² - 5x + 6 = 0 adalah...',
-        opts: ['2 dan 3', '-2 dan -3', '1 dan 6', '-1 dan 6', '2 dan -3'],
+        imageUrl: null,
+        opts: [
+          (text: '2 dan 3', imageUrl: null),
+          (text: '-2 dan -3', imageUrl: null),
+          (text: '1 dan 6', imageUrl: null),
+          (text: '-1 dan 6', imageUrl: null),
+          (text: '2 dan -3', imageUrl: null),
+        ],
       ),
       (
         id: 'q-4',
         text: 'Turunan pertama dari fungsi f(x) = 3x² + 4x - 7 adalah...',
-        opts: ['6x + 4', '3x + 4', '6x - 7', 'x² + 4', '6x'],
+        imageUrl: null,
+        opts: [
+          (text: '6x + 4', imageUrl: null),
+          (text: '3x + 4', imageUrl: null),
+          (text: '6x - 7', imageUrl: null),
+          (text: 'x² + 4', imageUrl: null),
+          (text: '6x', imageUrl: null),
+        ],
       ),
       (
         id: 'q-5',
         text: 'Suku ke-5 dari barisan aritmetika 4, 7, 10, ... adalah...',
-        opts: ['16', '13', '19', '15', '18'],
+        imageUrl: null,
+        opts: [
+          (text: '16', imageUrl: null),
+          (text: '13', imageUrl: null),
+          (text: '19', imageUrl: null),
+          (text: '15', imageUrl: null),
+          (text: '18', imageUrl: null),
+        ],
+      ),
+      // Contoh soal bergambar & opsi jawaban bergambar
+      (
+        id: 'q-6',
+        text:
+            'Perhatikan gambar segitiga siku-siku di bawah ini! Bangun datar manakah yang memiliki luas sama dengan segitiga tersebut (24 cm²)?',
+        imageUrl: 'mock:triangle_diagram',
+        opts: [
+          (text: 'Persegi panjang 6 × 4 cm', imageUrl: 'mock:opt_rect'),
+          (text: 'Persegi 5 × 5 cm', imageUrl: 'mock:opt_square'),
+          (text: 'Segitiga 8 × 6 cm', imageUrl: 'mock:opt_tri'),
+          (text: 'Lingkaran r = 3 cm', imageUrl: 'mock:opt_circle'),
+        ],
       ),
     ];
 
@@ -281,17 +334,19 @@ class MockStudentExamRepository implements StudentExamRepository {
       shuffledQuestions.length,
       (idx) {
         final q = shuffledQuestions[idx];
-        final opts = List<String>.of(q.opts)..shuffle(rng);
+        final opts = List.of(q.opts)..shuffle(rng);
         return ExamQuestion(
           id: q.id,
           number: idx + 1,
           text: q.text,
+          imageUrl: q.imageUrl,
           options: List<ExamOption>.generate(
             opts.length,
             (oi) => ExamOption(
               id: '${q.id}_opt_$oi',
               label: labels[oi],
-              text: opts[oi],
+              text: opts[oi].text,
+              imageUrl: opts[oi].imageUrl,
             ),
           ),
         );

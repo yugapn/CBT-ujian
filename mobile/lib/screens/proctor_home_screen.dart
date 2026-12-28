@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../core/auth_session_store.dart';
 import '../features/mascot/cat_overlay.dart';
 import '../features/mascot/mascot_settings.dart';
 import '../features/mascot/surface_registry.dart';
@@ -55,7 +56,9 @@ class _ProctorHomeScreenState extends State<ProctorHomeScreen> {
     ),
   ];
 
-  void _logoutToLogin() {
+  Future<void> _logoutToLogin() async {
+    await AuthSessionStore.clear();
+    if (!mounted) return;
     Navigator.of(context).pushReplacement(
       MaterialPageRoute<void>(builder: (_) => const LoginScreen()),
     );

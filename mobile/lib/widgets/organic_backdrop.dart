@@ -110,19 +110,21 @@ class CapsuleAppBar extends StatelessWidget {
   const CapsuleAppBar({
     super.key,
     required this.onMenuPressed,
-    required this.onNotificationPressed,
+    this.onNotificationPressed,
     this.title = 'SaksiUjian',
     this.icon = Icons.school_rounded,
     this.accentIconColor = AppColors.pureWhite,
-    this.showNotificationDot = true,
+    this.showNotificationDot = false,
+    this.showNotificationButton = false,
   });
 
   final VoidCallback onMenuPressed;
-  final VoidCallback onNotificationPressed;
+  final VoidCallback? onNotificationPressed;
   final String title;
   final IconData icon;
   final Color accentIconColor;
   final bool showNotificationDot;
+  final bool showNotificationButton;
 
   @override
   Widget build(BuildContext context) {
@@ -167,12 +169,15 @@ class CapsuleAppBar extends StatelessWidget {
               ],
             ),
           ),
-          _CircleGlassButton(
-            icon: Icons.notifications_rounded,
-            tooltip: 'Notifikasi',
-            showDot: showNotificationDot,
-            onPressed: onNotificationPressed,
-          ),
+          if (showNotificationButton && onNotificationPressed != null)
+            _CircleGlassButton(
+              icon: Icons.notifications_rounded,
+              tooltip: 'Notifikasi',
+              showDot: showNotificationDot,
+              onPressed: onNotificationPressed!,
+            )
+          else
+            const SizedBox(width: 38),
         ],
       ),
     );

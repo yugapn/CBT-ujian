@@ -136,6 +136,41 @@ class ExamLocalStore {
     } catch (_) {}
   }
 
+  static const String _historyKey = 'exam_violation_history_v1';
+
+  /// Simpan catatan pelanggaran permanen untuk ditampilkan di `Riwayat Pelanggaran`
+  /// siswa dan layar `ExamLockedScreen` (terpisah dari antrean sync server).
+  Future<void> recordViolationHistory(Map<String, dynamic> entry) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_historyKey);
+      final list = raw == null
+          ? <dynamic>[]
+          : (jsonDecode(raw) as List<dynamic>);
+      list.insert(0, entry); // Terbaru di paling atas
+      await prefs.setString(_historyKey, jsonEncode(list));
+    } catch (_) {}
+  }
+
+  Future<List<Map<String, dynamic>>> loadViolationHistory({
+    String? subjectName,
+  }) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_historyKey);
+      if (raw == null) return <Map<String, dynamic>>[];
+      final items = (jsonDecode(raw) as List<dynamic>)
+          .map((e) => Map<String, dynamic>.from(e as Map))
+          .toList();
+      if (subjectName == null || subjectName.isEmpty) return items;
+      return items
+          .where((e) => e['subject_name'] == subjectName)
+          .toList();
+    } catch (_) {
+      return <Map<String, dynamic>>[];
+    }
+  }
+
   /// Simpan status `Terkunci` secara lokal (`F-079`).
   Future<void> saveLockState(Map<String, dynamic>? lockData) async {
     try {

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../core/auth_session_store.dart';
 import '../core/exam_runtime.dart';
 import '../core/supabase_config.dart';
 import '../features/student_exam/data/supabase_exam_repository.dart';
@@ -76,7 +77,9 @@ class _LoginScreenState extends State<LoginScreen> {
     return BlackCatMood.idle;
   }
 
-  void _navigateToRole({required bool isProctor}) {
+  Future<void> _navigateToRole({required bool isProctor}) async {
+    await AuthSessionStore.saveRole(isProctor ? 'guru' : 'siswa');
+    if (!mounted) return;
     Navigator.of(context).pushReplacement(
       MaterialPageRoute<void>(
         builder: (_) =>
