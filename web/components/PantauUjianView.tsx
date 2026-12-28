@@ -66,6 +66,15 @@ export function PantauUjianView() {
   const [unlockKendala, setUnlockKendala] = useState<string>(KENDALA_OPTIONS[0]);
   const [unlockNote, setUnlockNote] = useState<string>("");
   const [unlockMinutes, setUnlockMinutes] = useState<number>(0);
+  const [modalError, setModalError] = useState<string>("");
+  const [toastMsg, setToastMsg] = useState<string>("");
+
+  const showToast = (msg: string) => {
+    setToastMsg(msg);
+    window.setTimeout(() => {
+      setToastMsg((prev) => (prev === msg ? "" : prev));
+    }, 3000);
+  };
 
   const examParticipants = useMemo(
     () => participants.filter((p) => p.examId === selectedExamId),
@@ -146,20 +155,40 @@ export function PantauUjianView() {
     setActionMinutes(10);
     setActionReason("");
     setVerifChoice("verif_admin");
+    setModalError("");
   };
 
   const submitStudentAction = () => {
     if (!actionModal) return;
-    const reason = actionReason.trim() || "Keputusan admin saat pemantauan";
+    const trimmedReason = actionReason.trim();
+    if (
+      (actionModal.kind === "decide_verif" ||
+        actionModal.kind === "add_time" ||
+        actionModal.kind === "reset_session") &&
+      !trimmedReason
+    ) {
+      setModalError("Alasan/catatan wajib diisi agar tercatat di riwayat aktivitas.");
+      return;
+    }
+    const reason = trimmedReason || "Keputusan admin saat pemantauan";
     if (actionModal.kind === "add_time") {
       addTime(actionModal.participant.id, actionMinutes, reason);
+      showToast(`Waktu ${actionModal.participant.name} ditambah +${actionMinutes} menit.`);
     } else if (actionModal.kind === "reset_session") {
       resetSession(actionModal.participant.id, reason);
+      showToast(`Sesi ${actionModal.participant.name} direset (kunci tidak dibuka).`);
     } else if (actionModal.kind === "mark_finished") {
       markFinished(actionModal.participant.id, reason);
+      showToast(`${actionModal.participant.name} ditandai Selesai (Verif admin).`);
     } else if (actionModal.kind === "decide_verif") {
       decideVerification(actionModal.participant.id, verifChoice, reason);
+      showToast(
+        `Status ${actionModal.participant.name}: ${
+          verifChoice === "verif_admin" ? "Verif admin" : "Tetap Tanpa verif"
+        }.`,
+      );
     }
+    setModalError("");
     setActionModal(null);
   };
 
@@ -169,16 +198,28 @@ export function PantauUjianView() {
     setUnlockKendala(req.kendala || KENDALA_OPTIONS[0]);
     setUnlockNote("");
     setUnlockMinutes(0);
+    setModalError("");
   };
 
   const submitUnlockDecision = () => {
     if (!unlockModalReq) return;
+    const note = unlockNote.trim();
+    if (unlockDecision === "rejected" && !note) {
+      setModalError("Catatan admin wajib diisi saat menolak permintaan buka kunci.");
+      return;
+    }
     decideUnlock(unlockModalReq.id, {
       decision: unlockDecision,
       kendala: unlockKendala,
-      note: unlockNote.trim(),
+      note,
       addedMinutes: unlockDecision === "unlocked" ? unlockMinutes : 0,
     });
+    showToast(
+      unlockDecision === "unlocked"
+        ? `Kunci ${unlockModalReq.name} berhasil dibuka.`
+        : `Permintaan buka kunci ${unlockModalReq.name} ditolak.`,
+    );
+    setModalError("");
     setUnlockModalReq(null);
   };
 
@@ -361,6 +402,25 @@ export function PantauUjianView() {
             </div>
 
             <select
+              value={sessionFilter}
+              onChange={(e) => setSessionFilter(e.target.value)}
+              aria-label="Filter sesi"
+              className="rounded-xl border px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-[#81B4B5]"
+              style={{
+                backgroundColor: "var(--bg-panel)",
+                borderColor: "var(--border-subtle)",
+                color: "var(--text-primary)",
+              }}
+            >
+              <option value="all">Semua Sesi</option>
+              {filterOptions.sessions.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </select>
+
+            <select
               value={roomFilter}
               onChange={(e) => setRoomFilter(e.target.value)}
               aria-label="Filter ruangan"
@@ -446,7 +506,149 @@ export function PantauUjianView() {
       {/* TAB 1: TABEL PESERTA (F-090, F-091, F-094–F-097) */}
       {activeTab === "peserta" && (
         <section className="surface-card overflow-hidden">
-          <div className="overflow-x-auto">
+          {/* Tampilan Kartu Mobile (F-088: nyaman dipakai admin sambil berkeliling) */}
+          <div className="divide-y md:hidden" style={{ borderColor: "var(--divider)" }}>
+            {visibleParticipants.length === 0 ? (
+              <div className="px-4 py-10 text-center text-xs" style={{ color: "var(--text-muted)" }}>
+                Tidak ada peserta yang cocok dengan filter saat ini.
+              </div>
+            ) : (
+              visibleParticipants.map((p) => {
+                const meta = STATUS_MAP[p.status];
+                const pct = Math.round((p.answeredCount / p.totalQuestions) * 100);
+                const canAddTime =
+                  p.status === "mengerjakan" ||
+                  p.status === "terkunci" ||
+                  p.status === "terputus";
+                const canMarkDone =
+                  p.status === "mengerjakan" ||
+                  p.status === "menunggu_scan" ||
+                  p.status === "terputus";
+                const canDecideVerif =
+                  p.status === "selesai" && p.verificationFlag === "tanpa_verif";
+
+                return (
+                  <div
+                    key={p.id}
+                    className="p-4 space-y-2.5"
+                    style={{
+                      backgroundColor:
+                        p.status === "terkunci"
+                          ? "rgba(208,81,81,0.06)"
+                          : p.status === "terputus"
+                            ? "rgba(221,164,88,0.06)"
+                            : "transparent",
+                    }}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setDetailParticipantId(p.id)}
+                        className="text-left min-w-0 cursor-pointer"
+                      >
+                        <p className="text-sm font-extrabold truncate" style={{ color: "var(--text-primary)" }}>
+                          {p.name}
+                        </p>
+                        <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
+                          {p.className} • {p.room} • {p.session} • {p.subject}
+                        </p>
+                      </button>
+                      <span
+                        className="shrink-0 inline-flex rounded-full px-2.5 py-0.5 text-[10px] font-bold whitespace-nowrap"
+                        style={{ backgroundColor: meta.bgLight, color: meta.color }}
+                      >
+                        {meta.label}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-3 text-[11px]">
+                      <span className="tabular font-semibold" style={{ color: "var(--text-secondary)" }}>
+                        Progres: {p.answeredCount}/{p.totalQuestions} ({pct}%)
+                      </span>
+                      <span className="tabular font-semibold" style={{ color: "var(--text-secondary)" }}>
+                        {p.status === "selesai" ? "Selesai" : `${p.remainingMinutes} mnt`}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setDetailParticipantId(p.id)}
+                        className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold tabular cursor-pointer ${
+                          p.violations.length >= 3
+                            ? "tint-coral"
+                            : p.violations.length > 0
+                              ? "tint-amber"
+                              : ""
+                        }`}
+                        style={
+                          p.violations.length === 0
+                            ? { backgroundColor: "var(--bg-soft)", color: "var(--text-muted)" }
+                            : undefined
+                        }
+                      >
+                        {p.violations.length > 0 && <AlertTriangle className="h-3 w-3" />}
+                        {p.violations.length}×
+                      </button>
+                    </div>
+
+                    {(canAddTime ||
+                      (p.status !== "selesai" && p.status !== "belum_masuk") ||
+                      canMarkDone ||
+                      canDecideVerif) && (
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        {canAddTime && (
+                          <button
+                            type="button"
+                            onClick={() => openActionModal("add_time", p)}
+                            className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold cursor-pointer"
+                            style={{
+                              borderColor: "var(--border-subtle)",
+                              color: "var(--text-secondary)",
+                              backgroundColor: "var(--bg-panel)",
+                            }}
+                          >
+                            <Clock className="h-3 w-3" /> +Waktu
+                          </button>
+                        )}
+                        {p.status !== "selesai" && p.status !== "belum_masuk" && (
+                          <button
+                            type="button"
+                            onClick={() => openActionModal("reset_session", p)}
+                            className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold cursor-pointer"
+                            style={{
+                              borderColor: "var(--border-subtle)",
+                              color: "var(--text-secondary)",
+                              backgroundColor: "var(--bg-panel)",
+                            }}
+                          >
+                            <RotateCcw className="h-3 w-3" /> Reset
+                          </button>
+                        )}
+                        {canMarkDone && (
+                          <button
+                            type="button"
+                            onClick={() => openActionModal("mark_finished", p)}
+                            className="tint-teal inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-bold cursor-pointer"
+                          >
+                            <CheckCircle2 className="h-3 w-3" /> Selesai
+                          </button>
+                        )}
+                        {canDecideVerif && (
+                          <button
+                            type="button"
+                            onClick={() => openActionModal("decide_verif", p)}
+                            className="tint-coral inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-bold cursor-pointer"
+                          >
+                            <ShieldAlert className="h-3 w-3" /> Putuskan
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left border-collapse min-w-[760px]">
               <thead>
                 <tr className="thead-nilai text-[11px] font-bold uppercase tracking-wider">
@@ -559,21 +761,21 @@ export function PantauUjianView() {
                           <button
                             type="button"
                             onClick={() => setDetailParticipantId(p.id)}
-                            className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold tabular cursor-pointer"
-                            style={{
-                              backgroundColor:
-                                p.violations.length >= 3
-                                  ? "rgba(208,81,81,0.16)"
-                                  : p.violations.length > 0
-                                    ? "rgba(221,164,88,0.22)"
-                                    : "var(--bg-soft)",
-                              color:
-                                p.violations.length >= 3
-                                  ? "#D05151"
-                                  : p.violations.length > 0
-                                    ? "#B06D1A"
-                                    : "var(--text-muted)",
-                            }}
+                            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold tabular cursor-pointer ${
+                              p.violations.length >= 3
+                                ? "tint-coral"
+                                : p.violations.length > 0
+                                  ? "tint-amber"
+                                  : ""
+                            }`}
+                            style={
+                              p.violations.length === 0
+                                ? {
+                                    backgroundColor: "var(--bg-soft)",
+                                    color: "var(--text-muted)",
+                                  }
+                                : undefined
+                            }
                           >
                             {p.violations.length > 0 && <AlertTriangle className="h-3 w-3" />}
                             {p.violations.length}×
@@ -1057,6 +1259,12 @@ export function PantauUjianView() {
               />
             </div>
 
+            {modalError && (
+              <p className="tint-coral rounded-xl px-3 py-2 text-xs font-semibold">
+                {modalError}
+              </p>
+            )}
+
             <button
               type="button"
               onClick={submitUnlockDecision}
@@ -1178,6 +1386,12 @@ export function PantauUjianView() {
               />
             </div>
 
+            {modalError && (
+              <p className="tint-coral rounded-xl px-3 py-2 text-xs font-semibold">
+                {modalError}
+              </p>
+            )}
+
             <button
               type="button"
               onClick={submitStudentAction}
@@ -1186,6 +1400,20 @@ export function PantauUjianView() {
               Simpan Tindakan
             </button>
           </div>
+        </div>
+      )}
+
+      {toastMsg && (
+        <div
+          role="status"
+          className="fixed bottom-5 right-5 z-50 rounded-2xl border px-4 py-3 text-xs font-bold shadow-xl"
+          style={{
+            backgroundColor: "#112840",
+            borderColor: "#81B4B5",
+            color: "#FFFFFF",
+          }}
+        >
+          {toastMsg}
         </div>
       )}
     </div>
