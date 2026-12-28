@@ -877,7 +877,7 @@ export function PantauUjianView() {
       {activeTab === "unlock" && (
         <section className="space-y-3">
           {examUnlockRequests.length === 0 ? (
-            <div className="surface-card p-10 text-center text-xs" style={{ color: "var(--text-muted)" }}>
+            <div className="surface-card p-10 text-center text-sm" style={{ color: "var(--text-muted)" }}>
               Belum ada permintaan buka kunci untuk ujian ini.
             </div>
           ) : (
@@ -886,28 +886,28 @@ export function PantauUjianView() {
                 key={req.id}
                 className="surface-card p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
               >
-                <div className="space-y-1 min-w-0">
+                <div className="space-y-1.5 min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="text-sm font-extrabold" style={{ color: "var(--text-primary)" }}>
+                    <h3 className="text-base font-extrabold" style={{ color: "var(--text-primary)" }}>
                       {req.name}
                     </h3>
-                    <span className="rounded-full bg-[#D05151]/15 px-2 py-0.5 text-[10px] font-bold text-[#D05151]">
+                    <span className="tint-coral rounded-full px-2.5 py-0.5 text-xs font-bold">
                       {req.violationCount}× pelanggaran
                     </span>
-                    <span className="text-[11px]" style={{ color: "var(--text-muted)" }}>
+                    <span className="text-[13px]" style={{ color: "var(--text-muted)" }}>
                       {req.requestedAt}
                     </span>
                   </div>
-                  <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
+                  <p className="text-sm" style={{ color: "var(--text-secondary)" }}>
                     {req.className} • Ruang {req.room} • Pengawas: <strong>{req.proctor}</strong>
                   </p>
-                  <p className="text-xs" style={{ color: "var(--text-muted)" }}>
+                  <p className="text-sm" style={{ color: "var(--text-muted)" }}>
                     Kendala dari pengawas: <strong>{req.kendala}</strong>
                   </p>
                   {req.status !== "pending" && (
-                    <div className="pt-1 flex flex-wrap items-center gap-2 text-[11px]">
+                    <div className="pt-1 flex flex-wrap items-center gap-2 text-[13px]">
                       <span
-                        className={`rounded-full px-2.5 py-0.5 font-bold ${
+                        className={`rounded-full px-3 py-0.5 font-bold ${
                           req.status === "unlocked" ? "tint-emerald" : "tint-coral"
                         }`}
                       >
@@ -927,16 +927,16 @@ export function PantauUjianView() {
                     <button
                       type="button"
                       onClick={() => openUnlockModal(req, "unlocked")}
-                      className="inline-flex items-center gap-1.5 rounded-full bg-[#81B4B5] px-4 py-2 text-xs font-bold text-[#112840] cursor-pointer hover:opacity-90"
+                      className="inline-flex items-center gap-1.5 rounded-full bg-[#81B4B5] px-4 py-2 text-sm font-bold text-[#112840] cursor-pointer hover:opacity-90"
                     >
-                      <Check className="h-3.5 w-3.5" /> Buka Kunci
+                      <Check className="h-4 w-4" /> Buka Kunci
                     </button>
                     <button
                       type="button"
                       onClick={() => openUnlockModal(req, "rejected")}
-                      className="inline-flex items-center gap-1.5 rounded-full bg-[#D05151]/15 px-4 py-2 text-xs font-bold text-[#D05151] cursor-pointer hover:bg-[#D05151] hover:text-white"
+                      className="inline-flex items-center gap-1.5 rounded-full bg-[#D05151]/15 px-4 py-2 text-sm font-bold text-[#D05151] cursor-pointer hover:bg-[#D05151] hover:text-white"
                     >
-                      <XCircle className="h-3.5 w-3.5" /> Tolak
+                      <XCircle className="h-4 w-4" /> Tolak
                     </button>
                   </div>
                 )}
@@ -950,7 +950,7 @@ export function PantauUjianView() {
       {activeTab === "laporan" && (
         <section className="space-y-3">
           {examReports.length === 0 ? (
-            <div className="surface-card p-10 text-center text-xs" style={{ color: "var(--text-muted)" }}>
+            <div className="surface-card p-10 text-center text-sm" style={{ color: "var(--text-muted)" }}>
               Belum ada laporan masuk dari pengawas.
             </div>
           ) : (
@@ -962,25 +962,25 @@ export function PantauUjianView() {
                 <div className="space-y-1.5 min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <span
-                      className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
+                      className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
                         rep.status === "baru" ? "tint-amber" : "tint-emerald"
                       }`}
                     >
                       {rep.status === "baru" ? "Baru" : `Ditangani • ${rep.handledAt}`}
                     </span>
-                    <span className="text-xs font-bold" style={{ color: "var(--text-primary)" }}>
+                    <span className="text-sm font-bold" style={{ color: "var(--text-primary)" }}>
                       Ruang {rep.room} • {rep.proctor}
                     </span>
-                    <span className="text-[11px]" style={{ color: "var(--text-muted)" }}>
+                    <span className="text-[13px]" style={{ color: "var(--text-muted)" }}>
                       {rep.time}
                     </span>
                   </div>
                   {rep.studentName && (
-                    <p className="text-xs font-semibold" style={{ color: "var(--text-secondary)" }}>
+                    <p className="text-sm font-semibold" style={{ color: "var(--text-secondary)" }}>
                       Siswa terkait: {rep.studentName}
                     </p>
                   )}
-                  <p className="text-xs sm:text-sm leading-relaxed" style={{ color: "var(--text-primary)" }}>
+                  <p className="text-sm sm:text-base leading-relaxed" style={{ color: "var(--text-primary)" }}>
                     {rep.message}
                   </p>
                 </div>
@@ -989,7 +989,7 @@ export function PantauUjianView() {
                   <button
                     type="button"
                     onClick={() => markReportHandled(rep.id)}
-                    className="btn-primary shrink-0 px-4 py-2 text-xs"
+                    className="btn-primary shrink-0 px-4 py-2 text-sm"
                   >
                     Tandai Ditangani
                   </button>
@@ -1002,13 +1002,13 @@ export function PantauUjianView() {
 
       {/* Log aktivitas singkat sesi ini */}
       {activityLogs.length > 0 && (
-        <section className="surface-card p-4 space-y-2">
-          <h3 className="text-xs font-extrabold uppercase tracking-wide" style={{ color: "var(--text-muted)" }}>
+        <section className="surface-card p-4 sm:p-5 space-y-2">
+          <h3 className="text-sm font-extrabold uppercase tracking-wide" style={{ color: "var(--text-muted)" }}>
             Catatan Keputusan Sesi Ini
           </h3>
-          <div className="space-y-1.5 max-h-40 overflow-y-auto">
+          <div className="space-y-1.5 max-h-48 overflow-y-auto">
             {activityLogs.slice(0, 6).map((log) => (
-              <p key={log.id} className="text-xs" style={{ color: "var(--text-secondary)" }}>
+              <p key={log.id} className="text-sm" style={{ color: "var(--text-secondary)" }}>
                 <span className="tabular font-semibold" style={{ color: "var(--text-muted)" }}>
                   [{log.time}]
                 </span>{" "}
