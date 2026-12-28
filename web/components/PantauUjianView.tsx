@@ -651,7 +651,7 @@ export function PantauUjianView() {
           <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left border-collapse min-w-[760px]">
               <thead>
-                <tr className="thead-nilai text-[11px] font-bold uppercase tracking-wider">
+                <tr className="thead-nilai text-[13px] font-bold uppercase tracking-wider">
                   <th className="px-4 py-3.5 whitespace-nowrap">Peserta</th>
                   <th className="px-4 py-3.5 whitespace-nowrap">Kelas / Ruang</th>
                   <th className="px-4 py-3.5 whitespace-nowrap">Mapel</th>
@@ -667,7 +667,7 @@ export function PantauUjianView() {
                   <tr>
                     <td
                       colSpan={8}
-                      className="px-4 py-10 text-center text-xs"
+                      className="px-4 py-10 text-center text-sm"
                       style={{ color: "var(--text-muted)" }}
                     >
                       Tidak ada peserta yang cocok dengan filter saat ini.
@@ -709,32 +709,32 @@ export function PantauUjianView() {
                             className="text-left group cursor-pointer"
                           >
                             <p
-                              className="text-xs font-extrabold group-hover:underline"
+                              className="text-sm font-extrabold group-hover:underline"
                               style={{ color: "var(--text-primary)" }}
                             >
                               {p.name}
                             </p>
-                            <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
+                            <p className="text-[13px]" style={{ color: "var(--text-muted)" }}>
                               NIS {p.nis} • {p.proctor}
                             </p>
                           </button>
                         </td>
 
                         <td className="px-4 py-3">
-                          <p className="text-xs font-semibold" style={{ color: "var(--text-primary)" }}>
+                          <p className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>
                             {p.className}
                           </p>
-                          <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
+                          <p className="text-[13px]" style={{ color: "var(--text-muted)" }}>
                             {p.room} • {p.session}
                           </p>
                         </td>
 
-                        <td className="px-4 py-3 text-xs font-medium" style={{ color: "var(--text-secondary)" }}>
+                        <td className="px-4 py-3 text-sm font-medium" style={{ color: "var(--text-secondary)" }}>
                           {p.subject}
                         </td>
 
-                        <td className="px-4 py-3 w-36">
-                          <div className="flex items-center justify-between text-[11px] font-semibold mb-1">
+                        <td className="px-4 py-3 w-40">
+                          <div className="flex items-center justify-between text-[13px] font-semibold mb-1">
                             <span className="tabular" style={{ color: "var(--text-primary)" }}>
                               {p.answeredCount}/{p.totalQuestions}
                             </span>
@@ -753,7 +753,7 @@ export function PantauUjianView() {
                           </div>
                         </td>
 
-                        <td className="px-4 py-3 text-xs font-bold tabular" style={{ color: "var(--text-primary)" }}>
+                        <td className="px-4 py-3 text-sm font-bold tabular" style={{ color: "var(--text-primary)" }}>
                           {p.status === "selesai" ? "—" : `${p.remainingMinutes} mnt`}
                         </td>
 
@@ -761,7 +761,7 @@ export function PantauUjianView() {
                           <button
                             type="button"
                             onClick={() => setDetailParticipantId(p.id)}
-                            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold tabular cursor-pointer ${
+                            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[13px] font-bold tabular cursor-pointer ${
                               p.violations.length >= 3
                                 ? "tint-coral"
                                 : p.violations.length > 0
@@ -777,7 +777,7 @@ export function PantauUjianView() {
                                 : undefined
                             }
                           >
-                            {p.violations.length > 0 && <AlertTriangle className="h-3 w-3" />}
+                            {p.violations.length > 0 && <AlertTriangle className="h-3.5 w-3.5" />}
                             {p.violations.length}×
                           </button>
                         </td>
@@ -785,18 +785,18 @@ export function PantauUjianView() {
                         <td className="px-4 py-3.5">
                           <div className="flex flex-col items-start gap-1">
                             <span
-                              className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-bold whitespace-nowrap"
+                              className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[13px] font-bold whitespace-nowrap"
                               style={{ backgroundColor: meta.bgLight, color: meta.color }}
                             >
                               {meta.label}
                             </span>
                             {p.status === "selesai" && p.verificationFlag === "tanpa_verif" && (
-                              <span className="tint-amber rounded-full px-2 py-0.5 text-[10px] font-bold whitespace-nowrap">
+                              <span className="tint-amber rounded-full px-2.5 py-0.5 text-xs font-bold whitespace-nowrap">
                                 Tanpa verif
                               </span>
                             )}
                             {p.status === "selesai" && p.verificationFlag === "verif_admin" && (
-                              <span className="tint-emerald rounded-full px-2 py-0.5 text-[10px] font-bold whitespace-nowrap">
+                              <span className="tint-emerald rounded-full px-2.5 py-0.5 text-xs font-bold whitespace-nowrap">
                                 Verif admin
                               </span>
                             )}
@@ -810,14 +810,14 @@ export function PantauUjianView() {
                                 type="button"
                                 onClick={() => openActionModal("add_time", p)}
                                 title="Tambah Waktu"
-                                className="inline-flex whitespace-nowrap items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold cursor-pointer transition hover:opacity-80"
+                                className="inline-flex whitespace-nowrap items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[13px] font-semibold cursor-pointer transition hover:opacity-80"
                                 style={{
                                   borderColor: "var(--border-subtle)",
                                   color: "var(--text-secondary)",
                                   backgroundColor: "var(--bg-panel)",
                                 }}
                               >
-                                <Clock className="h-3 w-3" /> +Waktu
+                                <Clock className="h-3.5 w-3.5" /> +Waktu
                               </button>
                             )}
                             {p.status !== "selesai" && p.status !== "belum_masuk" && (
@@ -825,14 +825,14 @@ export function PantauUjianView() {
                                 type="button"
                                 onClick={() => openActionModal("reset_session", p)}
                                 title="Reset Sesi"
-                                className="inline-flex whitespace-nowrap items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold cursor-pointer transition hover:opacity-80"
+                                className="inline-flex whitespace-nowrap items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[13px] font-semibold cursor-pointer transition hover:opacity-80"
                                 style={{
                                   borderColor: "var(--border-subtle)",
                                   color: "var(--text-secondary)",
                                   backgroundColor: "var(--bg-panel)",
                                 }}
                               >
-                                <RotateCcw className="h-3 w-3" /> Reset
+                                <RotateCcw className="h-3.5 w-3.5" /> Reset
                               </button>
                             )}
                             {canMarkDone && (
@@ -840,9 +840,9 @@ export function PantauUjianView() {
                                 type="button"
                                 onClick={() => openActionModal("mark_finished", p)}
                                 title="Tandai Selesai"
-                                className="tint-teal inline-flex whitespace-nowrap items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-bold cursor-pointer transition hover:opacity-85"
+                                className="tint-teal inline-flex whitespace-nowrap items-center gap-1 rounded-lg px-2.5 py-1.5 text-[13px] font-bold cursor-pointer transition hover:opacity-85"
                               >
-                                <CheckCircle2 className="h-3 w-3" /> Selesai
+                                <CheckCircle2 className="h-3.5 w-3.5" /> Selesai
                               </button>
                             )}
                             {canDecideVerif && (
@@ -850,9 +850,9 @@ export function PantauUjianView() {
                                 type="button"
                                 onClick={() => openActionModal("decide_verif", p)}
                                 title="Putuskan Status"
-                                className="tint-coral inline-flex whitespace-nowrap items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-bold cursor-pointer transition hover:opacity-85"
+                                className="tint-coral inline-flex whitespace-nowrap items-center gap-1 rounded-lg px-2.5 py-1.5 text-[13px] font-bold cursor-pointer transition hover:opacity-85"
                               >
-                                <ShieldAlert className="h-3 w-3" /> Putuskan
+                                <ShieldAlert className="h-3.5 w-3.5" /> Putuskan
                               </button>
                             )}
                           </div>
@@ -865,7 +865,7 @@ export function PantauUjianView() {
             </table>
           </div>
           <div
-            className="border-t px-4 py-2.5 text-[11px]"
+            className="border-t px-4 py-2.5 text-[13px]"
             style={{ borderColor: "var(--divider)", color: "var(--text-muted)" }}
           >
             Klik nama siswa untuk melihat riwayat pelanggaran &amp; buka kunci. Jawaban siswa tidak ditampilkan di panel admin.
