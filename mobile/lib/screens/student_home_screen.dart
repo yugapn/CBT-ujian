@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../core/auth_session_store.dart';
 import '../core/exam_runtime.dart';
 import '../features/mascot/cat_controller.dart';
 import '../features/mascot/cat_overlay.dart';
@@ -12,6 +13,7 @@ import '../features/student_exam/presentation/exam_flow_screens.dart';
 import '../features/student_exam/presentation/exam_rules_screen.dart';
 import '../features/student_exam/presentation/student_blueprints_screen.dart';
 import '../features/student_exam/presentation/student_menu_views.dart';
+import '../features/student_exam/presentation/violation_history_screen.dart';
 import '../theme/app_colors.dart';
 import '../widgets/force_change_password_dialog.dart';
 import '../widgets/organic_backdrop.dart';
@@ -222,6 +224,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
     );
     if (confirm != true) return;
 
+    await AuthSessionStore.clear();
     if (SupabaseStudentExamRepository.hasActiveSession) {
       try {
         await SupabaseStudentExamRepository.releaseDevice();
@@ -955,6 +958,11 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
       ],
       canLogout: _canLogout,
       onBack: () => Navigator.of(context).maybePop(),
+      onOpenViolationHistory: () => Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => const ViolationHistoryScreen(),
+        ),
+      ),
       onChangePassword: () => Navigator.of(context).push(
         MaterialPageRoute<void>(
           builder: (_) => const ChangePasswordScreen(),

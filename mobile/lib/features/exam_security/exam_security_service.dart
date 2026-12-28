@@ -69,4 +69,21 @@ class ExamSecurityService {
       return false;
     }
   }
+
+  /// F-076: Bunyikan sirene keras di jalur `STREAM_ALARM` pada volume maksimal
+  /// (tetap berbunyi walau HP mode senyap/getar).
+  Future<void> startViolationAlarm() async {
+    if (!_isAndroid) return;
+    try {
+      await _channel.invokeMethod<void>('startViolationAlarm');
+    } catch (_) {}
+  }
+
+  /// Hentikan sirene pelanggaran saat siswa kembali ke layar ujian / sesi selesai.
+  Future<void> stopViolationAlarm() async {
+    if (!_isAndroid) return;
+    try {
+      await _channel.invokeMethod<void>('stopViolationAlarm');
+    } catch (_) {}
+  }
 }

@@ -8,6 +8,7 @@ import '../../exam_security/exam_security_service.dart';
 import '../../settings/app_settings.dart';
 import '../data/exam_repository.dart';
 import '../domain/exam_models.dart';
+import 'violation_history_screen.dart';
 
 enum QrScanMode {
   examCard, // F-057
@@ -980,6 +981,7 @@ class _ExamSessionScreenState extends State<ExamSessionScreen>
     WidgetsBinding.instance.removeObserver(this);
     _countdownTimer?.cancel();
     _heartbeatTimer?.cancel();
+    ExamSecurityService.instance.stopViolationAlarm();
     super.dispose();
   }
 
@@ -997,26 +999,42 @@ class _ExamSessionScreenState extends State<ExamSessionScreen>
       final durationMs = DateTime.now().difference(_leftAppAt!).inMilliseconds;
       _leftAppAt = null;
       if (durationMs > 800) {
-        _recordViolation(kind: 'background', durationOutsideMs: durationMs);
+        _classifyAndRecordViolation(durationMs);
       }
     }
+  }
+
+  Future<void> _classifyAndRecordViolation(int durationMs) async {
+    final isMultiWindow =
+        await ExamSecurityService.instance.isInMultiWindowMode();
+    final isPinned = await ExamSecurityService.instance.isInLockTaskMode();
+
+    final kind = isMultiWindow
+        ? 'split_screen'
+        : (!isPinned ? 'pinning_dilepas' : 'background');
+
+    await _recordViolation(kind: kind, durationOutsideMs: durationMs);
   }
 
   Future<void> _recordViolation({
     required String kind,
     required int durationOutsideMs,
   }) async {
-    // F-076: Alarm getar/suara (audio sirine dipasang saat aset audio siap)
+    // F-076: Alarm getar + sirene keras pada volume maksimal terkunci
     HapticFeedback.heavyImpact();
+    await ExamSecurityService.instance.startViolationAlarm();
 
+    final payload = {
+      'kind': kind,
+      'subject_name': widget.session.schedule.subjectName,
+      'duration_outside_ms': durationOutsideMs,
+      'occurred_at': _clock.now().toIso8601String(),
+    };
     await ExamLocalStore.instance.queueViolation(
       attemptId: widget.session.attemptId,
-      payload: {
-        'kind': kind,
-        'duration_outside_ms': durationOutsideMs,
-        'occurred_at': _clock.now().toIso8601String(),
-      },
+      payload: payload,
     );
+    await ExamLocalStore.instance.recordViolationHistory(payload);
 
     final result = await widget.repository.reportViolation(
       attemptId: widget.session.attemptId,
@@ -1908,6 +1926,8 @@ class _ExamSessionScreenState extends State<ExamSessionScreen>
                       const SizedBox(height: 24),
                       ElevatedButton(
                         onPressed: () async {
+                          await ExamSecurityService.instance
+                              .stopViolationAlarm();
                           await _activateProtection();
                           if (mounted) {
                             setState(() => _lockLostOverlay = false);
@@ -2129,7 +2149,69 @@ class ExamLockedScreen extends StatelessWidget {
                       color: AppColors.pastelTurquoise,
                     ),
                   ),
-                  const SizedBox(height: 28),
+                  const SizedBox(height: 18),
+                  FutureBuilder<List<Map<String, dynamic>>>(
+                    future: ExamLocalStore.instance.loadViolationHistory(
+                      subjectName: subjectName,
+                    ),
+                    builder: (context, snapshot) {
+                      final items = (snapshot.data ?? []).take(3).toList();
+                      if (items.isEmpty) return const SizedBox.shrink();
+                      return Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: AppColors.pureWhite.withValues(alpha: 0.08),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: AppColors.coralSoft.withValues(alpha: 0.35),
+                          ),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'RINCIAN PELANGGARAN',
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w800,
+                                color: AppColors.coralSoft,
+                                letterSpacing: 0.7,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            for (final e in items)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 6),
+                                child: Row(
+                                  children: [
+                                    Icon(
+                                      violationKindIcon(
+                                        (e['kind'] as String?) ?? '',
+                                      ),
+                                      size: 15,
+                                      color: AppColors.coralSoft,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        '${violationKindLabel((e['kind'] as String?) ?? '')} • ${((e['duration_outside_ms'] as num?)?.toInt() ?? 0) ~/ 1000} dtk',
+                                        style: const TextStyle(
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w600,
+                                          color: AppColors.pureWhite,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 22),
                   OutlinedButton(
                     onPressed: () async {
                       await ExamLocalStore.instance.saveLockState(null);

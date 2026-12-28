@@ -36,6 +36,7 @@ class SaksiProfileView extends StatelessWidget {
     required this.canLogout,
     required this.onChangePassword,
     required this.onLogout,
+    this.onOpenViolationHistory,
     this.onBack,
   });
 
@@ -52,6 +53,7 @@ class SaksiProfileView extends StatelessWidget {
   final bool canLogout;
   final VoidCallback onChangePassword;
   final VoidCallback onLogout;
+  final VoidCallback? onOpenViolationHistory;
   final VoidCallback? onBack;
 
   @override
@@ -281,6 +283,20 @@ class SaksiProfileView extends StatelessWidget {
           const Divider(height: 1, thickness: 1, color: AppColors.borderLight),
 
           // 5. Aksi Utama
+          if (onOpenViolationHistory != null) ...[
+            _ActionTile(
+              icon: Icons.history_rounded,
+              iconColor: AppColors.coralRed,
+              title: 'Riwayat Pelanggaran',
+              onTap: onOpenViolationHistory,
+            ),
+            const Divider(
+              height: 1,
+              indent: 58,
+              endIndent: 20,
+              color: AppColors.borderLight,
+            ),
+          ],
           _ActionTile(
             icon: Icons.lock_outline_rounded,
             iconColor: AppColors.deepBlue,
