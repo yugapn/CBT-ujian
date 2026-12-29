@@ -19,6 +19,7 @@ import {
 import { fetchGuruWorkspace } from "@/lib/supabase/guru-service";
 import type { SubjectItem } from "@/lib/types/cbt";
 import type { GuruWorkspaceData } from "@/lib/types/guru";
+import { ForceChangePasswordModal } from "./ForceChangePasswordModal";
 import { GuruHeader } from "./GuruHeader";
 import { GuruSidebar } from "./GuruSidebar";
 
@@ -67,6 +68,24 @@ export function GuruShell({ children }: { children: ReactNode }) {
   );
   const [workspace, setWorkspace] = useState<GuruWorkspaceData | null>(null);
   const [loadingWorkspace, setLoadingWorkspace] = useState(true);
+  const [wajibGantiPassword, setWajibGantiPassword] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/auth/me", { cache: "no-store" })
+      .then(async (res) => {
+        if (!active || !res.ok) return;
+        const data = (await res.json()) as { wajibGantiPassword?: boolean };
+        if (!active) return;
+        setWajibGantiPassword(Boolean(data.wajibGantiPassword));
+      })
+      .catch(() => {
+        // biarkan proxy menangani sesi saat navigasi berikutnya
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;

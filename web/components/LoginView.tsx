@@ -2,13 +2,7 @@
 
 import { AlertCircle, Eye, EyeOff, Lock, Mail, ShieldCheck } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
-import { ADMIN_PROFILE } from "@/lib/admin-data";
-import {
-  GURU_DEMO_ACCOUNTS,
-  GURU_STORAGE_KEY,
-  type GuruAccount,
-} from "@/lib/guru-data";
+import { useEffect, useState, type FormEvent } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { ThemeToggle } from "./ThemeToggle";
 
@@ -25,7 +19,18 @@ export function LoginView() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const code = params.get("error");
+    if (code && ERROR_MESSAGES[code]) {
+      const frame = window.requestAnimationFrame(() => {
+        setErrorMsg(ERROR_MESSAGES[code]);
+      });
+      return () => window.cancelAnimationFrame(frame);
+    }
+  }, []);
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -80,70 +85,26 @@ export function LoginView() {
         return;
       }
 
-    const foundGuru = GURU_DEMO_ACCOUNTS.find(
-      (acc) =>
-        acc.email.toLowerCase() === trimmedEmail &&
-        acc.passwordDemo === trimmedPass,
-    );
-
-    if (foundGuru) {
-      saveGuruSession(foundGuru);
-      router.push("/guru");
-      return;
-    }
-
-    // Fallback ke Supabase Auth untuk akun sekolah asli (jika env tersedia)
-    if (
-      process.env.NEXT_PUBLIC_SUPABASE_URL &&
-      process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
-    ) {
-      setBusy(true);
-      try {
-        const supabase = createClient();
-        const { data, error } = await supabase.auth.signInWithPassword({
-          email: trimmedEmail,
-          password: trimmedPass,
-        });
-        if (!error && data.user) {
-          const { data: akun } = await supabase
-            .from("akun")
-            .select("peran, aktif")
-            .eq("id", data.user.id)
-            .maybeSingle();
-          if (akun && akun.aktif === false) {
-            await supabase.auth.signOut();
-            setErrorMsg("Akun Anda sedang dinonaktifkan oleh Admin Sekolah.");
-            return;
-          }
-          if (akun?.peran === "admin") {
-            router.push("/admin");
-            return;
-          }
-          if (akun?.peran === "guru") {
-            router.push("/guru");
-            return;
-          }
-          if (akun?.peran === "siswa") {
-            await supabase.auth.signOut();
-            setErrorMsg("Akun siswa hanya dapat masuk melalui Aplikasi Ujian Siswa.");
-            return;
-          }
-        }
-      } catch {
-        // lanjut tampilkan pesan error
-      } finally {
-        setBusy(false);
+      if (akun.peran === "siswa") {
+        await supabase.auth.signOut();
+        setErrorMsg(ERROR_MESSAGES.siswa);
+        return;
       }
-    }
 
-    setErrorMsg(
-      "Email atau password tidak sesuai. Silakan gunakan akun sekolah atau akun demo di bawah.",
-    );
-  };
+      if (akun.peran === "admin") {
+        router.replace("/admin");
+        router.refresh();
+        return;
+      }
 
-  const saveGuruSession = (acc: GuruAccount) => {
-    try {
-      window.sessionStorage.setItem(GURU_STORAGE_KEY, acc.id);
+      if (akun.peran === "guru") {
+        router.replace("/guru");
+        router.refresh();
+        return;
+      }
+
+      await supabase.auth.signOut();
+      setErrorMsg("Peran akun tidak dikenali. Hubungi admin sekolah.");
     } catch {
       setErrorMsg("Terjadi kesalahan saat mencoba masuk. Silakan coba lagi.");
     } finally {
@@ -313,8 +274,12 @@ export function LoginView() {
                 </div>
               </div>
 
-              <button type="submit" disabled={busy} className="btn-primary w-full py-3 text-sm disabled:opacity-60">
-                {busy ? "Memeriksa akun..." : "Masuk"}
+              <button
+                type="submit"
+                disabled={submitting}
+                className="btn-primary w-full py-3 text-sm disabled:cursor-not-allowed disabled:opacity-65"
+              >
+                {submitting ? "Memproses..." : "Masuk"}
               </button>
             </form>
 

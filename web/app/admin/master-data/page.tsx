@@ -202,9 +202,9 @@ async function fetchTabData(tab: Tab) {
   };
 }
 
-const inputCls =
-  "control-input min-h-[52px] w-full rounded-2xl border px-4 py-3 text-[18px] outline-none transition duration-200 focus:ring-2 focus:ring-[var(--border-input-focus)] placeholder:text-[var(--text-secondary)]";
-const inputStyle = {
+const INPUT_CLASS =
+  "w-full rounded-xl border px-3 py-2 text-xs font-medium outline-none transition focus:ring-2 focus:ring-[#81B4B5]";
+const INPUT_STYLE = {
   backgroundColor: "var(--bg-panel)",
   borderColor: "var(--border-subtle)",
   color: "var(--text-primary)",
@@ -216,6 +216,14 @@ export default function MasterDataPage() {
   const [kelas, setKelas] = useState<MasterRow[]>([]);
   const [mapel, setMapel] = useState<MasterRow[]>([]);
   const [akunMap, setAkunMap] = useState<Record<string, AkunSummary>>({});
+  const [counts, setCounts] = useState<Record<Tab, number>>({
+    kelas: 0,
+    mata_pelajaran: 0,
+    ruangan: 0,
+    guru: 0,
+    siswa: 0,
+  });
+  const [countsLoaded, setCountsLoaded] = useState(false);
 
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -244,6 +252,25 @@ export default function MasterDataPage() {
   // Modal Konfirmasi
   const [confirmState, setConfirmState] = useState<ConfirmState | null>(null);
 
+  const loadCounts = useCallback(async () => {
+    const db = createClient();
+    const [kRes, mRes, rRes, gRes, sRes] = await Promise.all([
+      db.from("kelas").select("id", { count: "exact", head: true }),
+      db.from("mata_pelajaran").select("id", { count: "exact", head: true }),
+      db.from("ruangan").select("id", { count: "exact", head: true }),
+      db.from("guru").select("id", { count: "exact", head: true }),
+      db.from("siswa").select("id", { count: "exact", head: true }),
+    ]);
+    setCounts({
+      kelas: kRes.count ?? 0,
+      mata_pelajaran: mRes.count ?? 0,
+      ruangan: rRes.count ?? 0,
+      guru: gRes.count ?? 0,
+      siswa: sRes.count ?? 0,
+    });
+    setCountsLoaded(true);
+  }, []);
+
   const load = useCallback(async () => {
     const res = await fetchTabData(tab);
     if (res.err) setError(pesan(res.err));
@@ -251,7 +278,33 @@ export default function MasterDataPage() {
     setKelas(res.kelas);
     setMapel(res.mapel);
     setAkunMap(res.akunMap);
-  }, [tab]);
+    void loadCounts();
+  }, [tab, loadCounts]);
+
+  useEffect(() => {
+    let active = true;
+    const db = createClient();
+    Promise.all([
+      db.from("kelas").select("id", { count: "exact", head: true }),
+      db.from("mata_pelajaran").select("id", { count: "exact", head: true }),
+      db.from("ruangan").select("id", { count: "exact", head: true }),
+      db.from("guru").select("id", { count: "exact", head: true }),
+      db.from("siswa").select("id", { count: "exact", head: true }),
+    ]).then(([kRes, mRes, rRes, gRes, sRes]) => {
+      if (!active) return;
+      setCounts({
+        kelas: kRes.count ?? 0,
+        mata_pelajaran: mRes.count ?? 0,
+        ruangan: rRes.count ?? 0,
+        guru: gRes.count ?? 0,
+        siswa: sRes.count ?? 0,
+      });
+      setCountsLoaded(true);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -722,12 +775,20 @@ export default function MasterDataPage() {
     return nums;
   }, [safePage, totalPages]);
 
+  const kpiTint: Record<Tab, string> = {
+    kelas: "tint-amber",
+    mata_pelajaran: "tint-teal",
+    ruangan: "tint-teal",
+    guru: "tint-emerald",
+    siswa: "tint-teal",
+  };
+
   return (
-    <div className="min-w-0 space-y-6 text-[18px] leading-relaxed text-[var(--text-primary)] [&_button]:gap-[8px] [&_button]:rounded-2xl [&_button]:text-[18px] [&_button]:focus-visible:outline-2 [&_button]:focus-visible:outline-offset-2 [&_button]:focus-visible:outline-[var(--border-input-focus)] [&_button_svg]:shrink-0 [&_input:not([type=checkbox]):not([type=file])]:min-h-[52px] [&_input]:text-[18px] [&_select]:min-h-[52px] [&_select]:text-[18px]">
+    <div className="flex flex-col gap-5 min-w-0">
       {/* Animasi tipis scoped khusus halaman Master Data */}
       <style>{`
         @keyframes mdFadeSlide {
-          from { opacity: 0; transform: translateY(6px); }
+          from { opacity: 0; transform: translateY(4px); }
           to { opacity: 1; transform: translateY(0); }
         }
         @keyframes mdBackdropIn {
@@ -735,48 +796,111 @@ export default function MasterDataPage() {
           to { opacity: 1; }
         }
         @keyframes mdModalIn {
-          from { opacity: 0; transform: translateY(10px) scale(0.97); }
+          from { opacity: 0; transform: translateY(8px) scale(0.98); }
           to { opacity: 1; transform: translateY(0) scale(1); }
         }
         .md-panel-enter {
-          animation: mdFadeSlide 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+          animation: mdFadeSlide 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
         }
         .md-backdrop-enter {
-          animation: mdBackdropIn 0.16s ease-out both;
+          animation: mdBackdropIn 0.15s ease-out both;
         }
         .md-modal-enter {
-          animation: mdModalIn 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+          animation: mdModalIn 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
         }
         @media (prefers-reduced-motion: reduce) {
           .md-panel-enter, .md-backdrop-enter, .md-modal-enter { animation: none; }
         }
       `}</style>
 
-      <header className="relative isolate flex items-start gap-4 overflow-hidden rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-5 shadow-[var(--shadow-card)] sm:gap-5 sm:p-7">
-        <BookOpen
-          aria-hidden="true"
-          className="pointer-events-none absolute -right-4 -bottom-6 -z-10 h-[160px] w-[160px] rotate-12 text-[var(--accent-teal)] opacity-15"
-        />
-        <div className="flex h-[56px] w-[56px] shrink-0 items-center justify-center rounded-2xl bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] sm:h-[64px] sm:w-[64px]">
-          <Layers
-            aria-hidden="true"
-            className="h-[28px] w-[28px] sm:h-[32px] sm:w-[32px]"
-          />
-        </div>
-        <div className="min-w-0">
-          <p className="mb-1 text-[16px] font-bold text-[var(--text-secondary)]">
-            SaksiUjian · Administrasi sekolah
-          </p>
-          <h1 className="text-[32px] font-extrabold leading-tight tracking-tight text-[var(--text-primary)] sm:text-[40px]">
-            Master Data
-          </h1>
-          <p className="mt-2 text-[16px] leading-relaxed text-[var(--text-secondary)] sm:text-[18px]">
-            Pilih kategori untuk mengelola data sekolah.
+      {/* 1. Banner Atas — persis pola banner Dashboard Utama */}
+      <section className="summary-banner p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4">
+        <div className="space-y-1.5 min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="tint-teal inline-flex rounded-full px-3 py-0.5 text-[11px] font-bold">
+              Master Data Sekolah
+            </span>
+          </div>
+          <h2
+            className="text-xl sm:text-2xl font-extrabold tracking-tight truncate"
+            style={{ color: "var(--text-primary)" }}
+          >
+            {activeMeta.title}
+          </h2>
+          <p className="text-xs sm:text-sm" style={{ color: "var(--text-secondary)" }}>
+            {activeMeta.description}
           </p>
         </div>
-      </header>
 
-      {/* Strip Ikon Navigasi Master Data */}
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={openCreateModal}
+            disabled={busy}
+            className="btn-coral inline-flex items-center gap-2 px-5 py-2.5 text-xs disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <Plus className="h-4 w-4" />
+            Tambah {activeMeta.label}
+          </button>
+
+          {isAccountTab && (
+            <button
+              type="button"
+              disabled={busy || noAccountCount === 0}
+              onClick={requestGenerateAccounts}
+              title={
+                noAccountCount === 0
+                  ? `Semua ${activeMeta.label.toLowerCase()} sudah memiliki akun`
+                  : `Buat akun login untuk ${noAccountCount} ${activeMeta.label.toLowerCase()}`
+              }
+              className="btn-primary inline-flex items-center gap-2 px-5 py-2.5 text-xs disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <Sparkles className="h-4 w-4" />
+              Generate Akun ({noAccountCount})
+            </button>
+          )}
+        </div>
+      </section>
+
+      {/* 2. Baris 5 Kartu Statistik Kecil — persis pola KPI Dashboard Utama */}
+      <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5">
+        {(Object.keys(TABS) as Tab[]).map((t) => {
+          const isActive = t === tab;
+          return (
+            <button
+              key={t}
+              type="button"
+              disabled={busy}
+              onClick={() => switchTab(t)}
+              className={`surface-card group flex items-center gap-3.5 p-4 text-left transition-transform duration-150 hover:-translate-y-0.5 cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 ${
+                isActive ? "ring-1.5 ring-[#D05151]" : ""
+              }`}
+            >
+              <div
+                className={`${kpiTint[t]} flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl`}
+              >
+                <TabIcon tab={t} className="h-5 w-5" />
+              </div>
+              <div className="min-w-0">
+                <p
+                  className="text-2xl font-extrabold leading-none tabular"
+                  style={{ color: "var(--text-primary)" }}
+                >
+                  {countsLoaded ? counts[t] : "–"}
+                </p>
+                <p
+                  className="mt-1 text-xs font-medium truncate"
+                  style={{ color: "var(--text-muted)" }}
+                >
+                  {TABS[t].label}
+                </p>
+              </div>
+            </button>
+          );
+        })}
+      </section>
+
+      {/* 3. Strip Ikon Navigasi Master Data (desain final Refky — tidak diubah) */}
       <nav
         aria-label="Kategori Master Data"
         className="flex items-center gap-3 overflow-x-auto no-scrollbar pt-2 pb-2"
@@ -830,21 +954,20 @@ export default function MasterDataPage() {
       {error && (
         <div
           role="alert"
-          className="md-panel-enter tint-coral flex items-start justify-between gap-4 rounded-2xl border px-5 py-4 text-[18px] font-semibold"
+          className="md-panel-enter tint-coral flex items-center justify-between gap-2.5 rounded-2xl border px-4 py-3 text-xs font-semibold"
           style={{ borderColor: "rgba(208, 81, 81, 0.35)" }}
         >
-          <div className="flex min-w-0 items-start gap-3">
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+          <div className="flex min-w-0 items-center gap-2.5">
+            <AlertCircle className="h-4 w-4 shrink-0" />
             <span className="break-words">{error}</span>
           </div>
           <button
             type="button"
             onClick={() => setError("")}
             aria-label="Tutup pesan error"
-            className="min-h-[52px] inline-flex shrink-0 items-center gap-[8px] px-3 py-2 text-[18px] font-bold cursor-pointer hover:opacity-90"
+            className="shrink-0 rounded-lg p-1 cursor-pointer hover:bg-black/5"
           >
-            <X className="h-[20px] w-[20px]" />
-            <span>Tutup</span>
+            <X className="h-3.5 w-3.5" />
           </button>
         </div>
       )}
@@ -852,967 +975,786 @@ export default function MasterDataPage() {
       {notice && (
         <div
           role="status"
-          className="md-panel-enter tint-emerald flex items-start justify-between gap-4 rounded-2xl border px-5 py-4 text-[18px] font-semibold"
-          style={{ borderColor: "rgba(94, 194, 180, 0.45)" }}
+          className="md-panel-enter tint-emerald flex items-center justify-between gap-2.5 rounded-2xl border px-4 py-3 text-xs font-semibold"
+          style={{ borderColor: "rgba(129, 180, 181, 0.45)" }}
         >
-          <div className="flex min-w-0 items-start gap-3">
-            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
+          <div className="flex min-w-0 items-center gap-2.5">
+            <CheckCircle2 className="h-4 w-4 shrink-0" />
             <span className="break-words">{notice}</span>
           </div>
           <button
             type="button"
             onClick={() => setNotice("")}
             aria-label="Tutup notifikasi"
-            className="min-h-[52px] inline-flex shrink-0 items-center gap-[8px] px-3 py-2 text-[18px] font-bold cursor-pointer hover:opacity-90"
+            className="shrink-0 rounded-lg p-1 cursor-pointer hover:bg-black/5"
           >
-            <X className="h-[20px] w-[20px]" />
-            <span>Tutup</span>
+            <X className="h-3.5 w-3.5" />
           </button>
         </div>
       )}
 
-      {/* Konten Utama Tab */}
-      <div key={tab} className="md-panel-enter space-y-4">
-        {/* Header Tab */}
-        <section className="summary-banner relative flex flex-col gap-6 border border-[var(--border-subtle)] p-5 shadow-[var(--shadow-card)] sm:p-7 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex min-w-0 items-start gap-3 sm:gap-4">
-            <div
-              className="flex h-[56px] w-[56px] shrink-0 items-center justify-center rounded-2xl text-white shadow-sm sm:h-[64px] sm:w-[64px]"
-              style={{
-                backgroundImage: "linear-gradient(135deg, #112840 0%, #1E4358 100%)",
-              }}
-            >
-              <TabIcon
-                tab={tab}
-                className="h-[28px] w-[28px] sm:h-[32px] sm:w-[32px]"
-              />
+      {/* 4. Kartu Putih Utama (Header + Pencarian + Toolbar + Tabel + Pagination) — persis gaya Dashboard */}
+      <section key={tab} className="md-panel-enter surface-card p-5 sm:p-6 flex flex-col gap-4 min-w-0">
+        {/* Header Kartu (mirip "Ujian Aktif / Terdekat" & "Aktivitas Terbaru") */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className={`${kpiTint[tab]} flex h-9 w-9 shrink-0 items-center justify-center rounded-xl`}>
+              <TabIcon tab={tab} className="h-4 w-4" />
             </div>
             <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-3">
-                <h2
-                  className="text-[32px] font-extrabold leading-tight tracking-tight sm:text-[36px]"
+              <div className="flex flex-wrap items-center gap-2">
+                <h3
+                  className="text-sm font-extrabold"
                   style={{ color: "var(--text-primary)" }}
                 >
-                  {activeMeta.title}
-                </h2>
-                <span
-                  className="inline-flex items-center rounded-full px-3 py-1 text-[16px] font-bold tabular"
-                  style={{
-                    backgroundColor: "var(--bg-card)",
-                    color: "var(--text-secondary)",
-                    border: "1px solid var(--border-subtle)",
-                  }}
-                >
-                  {loading ? "..." : `${rows.length} data`}
-                </span>
-              </div>
-              <p className="mt-2 text-[16px] leading-relaxed text-[var(--text-secondary)]">
-                {activeMeta.description}
-              </p>
-              {isAccountTab && !loading && (
-                <div className="mt-3 flex flex-wrap items-center gap-2 text-[16px] font-bold leading-relaxed">
-                  <span className="tint-emerald inline-flex items-center gap-2 rounded-full px-3 py-1 tabular">
-                    <UserCheck className="h-[20px] w-[20px] shrink-0" />
-                    {hasAccountCount} punya akun
-                  </span>
-                  <span className="tint-amber inline-flex items-center gap-2 rounded-full px-3 py-1 tabular">
-                    <UserPlus className="h-[20px] w-[20px] shrink-0" />
-                    {noAccountCount} belum punya akun
-                  </span>
-                </div>
-              )}
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={openCreateModal}
-            disabled={busy}
-            className="btn-primary inline-flex min-h-[52px] w-full shrink-0 items-center justify-center gap-3 px-5 py-3 text-[16px] font-bold shadow-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--border-input-focus)] disabled:cursor-not-allowed disabled:opacity-50 lg:w-auto"
-          >
-            <Plus aria-hidden="true" className="h-[22px] w-[22px] shrink-0" />
-            Tambah {activeMeta.label}
-          </button>
-        </section>
-
-        {/* Card Toolbar + Tabel Data */}
-        <section className="surface-card min-w-0 overflow-hidden rounded-3xl">
-          {/* Toolbar Pencarian, Filter Kelas & Aksi Massal */}
-          <div
-            className="flex flex-col gap-5 border-b bg-[var(--bg-panel)] p-5 sm:p-6"
-            style={{ borderColor: "var(--divider)" }}
-          >
-            <div className="flex min-w-0 flex-col gap-4 md:flex-row md:items-end">
-              <div className="min-w-0 flex-1">
-                <label
-                  htmlFor="md-search"
-                  className="mb-2 block text-[16px] font-bold text-[var(--text-primary)]"
-                >
-                  Cari data
-                </label>
-                <div className="relative">
-                  <Search
-                    className="pointer-events-none absolute left-4 top-1/2 h-[22px] w-[22px] -translate-y-1/2"
-                    style={{ color: "var(--text-secondary)" }}
-                  />
-                  <input
-                    id="md-search"
-                    type="text"
-                    value={search}
-                    onChange={(e) => {
-                      setSearch(e.target.value);
-                      setPage(1);
-                    }}
-                    placeholder={activeMeta.searchPlaceholder}
-                    className="control-input min-h-[56px] w-full rounded-2xl pl-[48px] pr-[128px] text-[18px] placeholder:text-[var(--text-secondary)]"
-                  />
-                  {search && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSearch("");
-                        setPage(1);
-                      }}
-                      aria-label="Hapus pencarian"
-                      className="absolute right-1 top-1/2 inline-flex min-h-[52px] -translate-y-1/2 items-center justify-center gap-[8px] px-3 cursor-pointer"
-                      style={{ color: "var(--text-secondary)" }}
-                    >
-                      <X className="h-[20px] w-[20px]" />
-                      <span>Hapus</span>
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              {tab === "siswa" && (
-                <div className="min-w-0 md:w-[260px] md:shrink-0">
-                  <label
-                    htmlFor="md-kelas-filter"
-                    className="mb-2 block text-[16px] font-bold text-[var(--text-primary)]"
-                  >
-                    Filter kelas
-                  </label>
-                  <select
-                    id="md-kelas-filter"
-                    aria-label="Filter kelas"
-                    value={kelasFilter}
-                    onChange={(e) => {
-                      setKelasFilter(e.target.value);
-                      setPage(1);
-                    }}
-                    className="control-input min-h-[56px] w-full rounded-2xl px-4 text-[18px] font-semibold cursor-pointer"
-                  >
-                    <option value="all">Semua Kelas ({rows.length})</option>
-                    {kelas.map((k) => {
-                      const count = rows.filter((r) => r.kelas_id === k.id).length;
-                      return (
-                        <option key={k.id} value={k.id}>
-                          {k.nama} ({count})
-                        </option>
-                      );
-                    })}
-                  </select>
-                </div>
-              )}
-            </div>
-
-            {isAccountTab && (
-              <div className="grid min-w-0 gap-4 border-t border-[var(--divider)] pt-5 sm:grid-cols-2 xl:grid-cols-3">
-                {tab === "siswa" && (
-                  <div className="min-w-0 space-y-2">
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => {
-                        setImportError("");
-                        setImportOpen(true);
-                      }}
-                      className="inline-flex min-h-[52px] w-full items-center justify-center gap-[8px] rounded-xl border px-4 py-3 text-[16px] font-bold cursor-pointer transition hover:opacity-85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--border-input-focus)] disabled:cursor-not-allowed disabled:opacity-50"
-                      style={{
-                        backgroundColor: "var(--bg-soft)",
-                        borderColor: "var(--border-subtle)",
-                        color: "var(--text-primary)",
-                      }}
-                    >
-                      <FileSpreadsheet className="h-[22px] w-[22px] shrink-0" />
-                      Import Excel
-                    </button>
-                    <p className="text-[16px] leading-relaxed text-[var(--text-secondary)]">
-                      Tambah banyak siswa dari file Excel.
-                    </p>
-                  </div>
+                  Daftar {activeMeta.label}
+                </h3>
+                {isAccountTab && !loading && (
+                  <>
+                    <span className="tint-emerald inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold tabular">
+                      <UserCheck className="h-2.5 w-2.5" />
+                      {hasAccountCount} aktif akun
+                    </span>
+                    <span className="tint-amber inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold tabular">
+                      <UserPlus className="h-2.5 w-2.5" />
+                      {noAccountCount} belum punya
+                    </span>
+                  </>
                 )}
-
-                <div className="min-w-0 space-y-2">
-                  <button
-                    type="button"
-                    disabled={busy || noAccountCount === 0}
-                    onClick={requestGenerateAccounts}
-                    title={
-                      noAccountCount === 0
-                        ? `Semua ${activeMeta.label.toLowerCase()} sudah memiliki akun`
-                        : `Buat akun login untuk ${noAccountCount} ${activeMeta.label.toLowerCase()}`
-                    }
-                    className="tint-teal inline-flex min-h-[52px] w-full items-center justify-center gap-[8px] rounded-2xl border border-[var(--border-input)] px-4 py-3 text-[18px] font-bold disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    <Sparkles className="h-[22px] w-[22px] shrink-0" />
-                    Generate Akun ({noAccountCount})
-                  </button>
-                  <p className="text-[16px] leading-relaxed text-[var(--text-secondary)]">
-                    Buat akun untuk data yang belum punya akun.
-                  </p>
-                </div>
-
-                <div className="min-w-0 space-y-2">
-                  <button
-                    type="button"
-                    disabled={busy || hasAccountCount === 0}
-                    onClick={downloadPdfAccounts}
-                    title={
-                      tab === "siswa"
-                        ? "Unduh PDF akun siswa (1 halaman per kelas)"
-                        : "Unduh PDF akun guru"
-                    }
-                    className="inline-flex min-h-[52px] w-full items-center justify-center gap-[8px] rounded-xl border px-4 py-3 text-[16px] font-bold cursor-pointer transition hover:opacity-85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--border-input-focus)] disabled:cursor-not-allowed disabled:opacity-50"
-                    style={{
-                      backgroundColor: "var(--bg-soft)",
-                      borderColor: "var(--border-subtle)",
-                      color: "var(--text-primary)",
-                    }}
-                  >
-                    <Download className="h-[22px] w-[22px] shrink-0" />
-                    {tab === "siswa" ? "PDF Per Kelas" : "Unduh PDF"}
-                  </button>
-                  <p className="text-[16px] leading-relaxed text-[var(--text-secondary)]">
-                    Unduh daftar akun untuk dibagikan.
-                  </p>
-                </div>
               </div>
-            )}
-          </div>
-
-          {/* Kondisi Loading */}
-          {loading ? (
-            <div className="flex flex-col items-center justify-center gap-3 py-16 px-4 text-center">
-              <Loader2 className="h-[40px] w-[40px] animate-spin text-[var(--text-primary)]" />
-              <p
-                className="text-[16px] font-semibold"
-                style={{ color: "var(--text-secondary)" }}
-              >
-                Memuat {activeMeta.title.toLowerCase()}...
+              <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
+                Total {loading ? "…" : rows.length} data terdaftar
+                {filteredRows.length !== rows.length && !loading
+                  ? ` • ${filteredRows.length} cocok dengan filter`
+                  : ""}
               </p>
             </div>
-          ) : filteredRows.length === 0 ? (
-            /* Kondisi Kosong */
-            <div className="flex flex-col items-center justify-center gap-5 px-5 py-16 text-center">
-              <div className="tint-teal flex h-[88px] w-[88px] items-center justify-center rounded-3xl shadow-[var(--shadow-card)]">
-                <TabIcon tab={tab} className="h-[40px] w-[40px]" />
-              </div>
-              <div className="space-y-1">
-                <p
-                  className="text-[18px] font-extrabold"
-                  style={{ color: "var(--text-primary)" }}
-                >
-                  {rows.length === 0
-                    ? `Belum ada ${activeMeta.title.toLowerCase()}`
-                    : "Data tidak ditemukan"}
-                </p>
-                <p
-                  className="max-w-md text-[16px] leading-relaxed"
-                  style={{ color: "var(--text-secondary)" }}
-                >
-                  {rows.length === 0
-                    ? `Klik tombol "+ Tambah ${activeMeta.label}"${tab === "siswa" ? " atau Import Excel" : ""} untuk mulai mengisi data.`
-                    : "Coba ubah kata kunci pencarian atau reset filter kelas."}
-                </p>
-              </div>
-              {rows.length === 0 ? (
-                <button
-                  type="button"
-                  onClick={openCreateModal}
-                  className="btn-primary mt-1 inline-flex min-h-[52px] items-center gap-[8px] px-4 py-3 text-[16px]"
-                >
-                  <Plus className="h-[22px] w-[22px] shrink-0" />
-                  Tambah {activeMeta.label}
-                </button>
-              ) : (
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative flex w-48 sm:w-56 items-center">
+              <Search
+                className="pointer-events-none absolute left-3 h-3.5 w-3.5"
+                style={{ color: "var(--text-muted)" }}
+              />
+              <input
+                id="md-search"
+                type="text"
+                value={search}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setPage(1);
+                }}
+                placeholder={activeMeta.searchPlaceholder}
+                aria-label="Cari data"
+                className="h-8 w-full rounded-xl border pl-8 pr-7 text-xs outline-none transition focus:ring-2 focus:ring-[#81B4B5]"
+                style={INPUT_STYLE}
+              />
+              {search && (
                 <button
                   type="button"
                   onClick={() => {
                     setSearch("");
-                    setKelasFilter("all");
                     setPage(1);
                   }}
-                  className="inline-flex min-h-[52px] items-center gap-[8px] rounded-xl border px-4 py-3 text-[16px] font-bold cursor-pointer"
+                  aria-label="Hapus pencarian"
+                  className="absolute right-2 rounded-md p-0.5 cursor-pointer hover:bg-black/5"
+                  style={{ color: "var(--text-muted)" }}
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              )}
+            </div>
+
+            {tab === "siswa" && (
+              <select
+                id="md-kelas-filter"
+                aria-label="Filter kelas"
+                value={kelasFilter}
+                onChange={(e) => {
+                  setKelasFilter(e.target.value);
+                  setPage(1);
+                }}
+                className="h-8 rounded-xl border px-2.5 text-xs font-semibold outline-none cursor-pointer focus:ring-2 focus:ring-[#81B4B5]"
+                style={INPUT_STYLE}
+              >
+                <option value="all">Semua Kelas ({rows.length})</option>
+                {kelas.map((k) => {
+                  const count = rows.filter((r) => r.kelas_id === k.id).length;
+                  return (
+                    <option key={k.id} value={k.id}>
+                      {k.nama} ({count})
+                    </option>
+                  );
+                })}
+              </select>
+            )}
+
+            {tab === "siswa" && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  setImportError("");
+                  setImportOpen(true);
+                }}
+                className="inline-flex h-8 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold cursor-pointer transition hover:opacity-85 disabled:cursor-not-allowed disabled:opacity-50"
+                style={{
+                  backgroundColor: "var(--bg-panel)",
+                  borderColor: "var(--border-subtle)",
+                  color: "var(--text-primary)",
+                }}
+              >
+                <FileSpreadsheet className="h-3.5 w-3.5 text-[#81B4B5]" />
+                <span>Import Excel</span>
+              </button>
+            )}
+
+            {isAccountTab && (
+              <button
+                type="button"
+                disabled={busy || hasAccountCount === 0}
+                onClick={downloadPdfAccounts}
+                title={
+                  tab === "siswa"
+                    ? "Unduh PDF akun siswa (1 halaman per kelas)"
+                    : "Unduh PDF akun guru"
+                }
+                className="inline-flex h-8 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold cursor-pointer transition hover:opacity-85 disabled:cursor-not-allowed disabled:opacity-50"
+                style={{
+                  backgroundColor: "var(--bg-panel)",
+                  borderColor: "var(--border-subtle)",
+                  color: "var(--text-primary)",
+                }}
+              >
+                <Download className="h-3.5 w-3.5 text-[#D05151]" />
+                <span>{tab === "siswa" ? "PDF Per Kelas" : "Unduh PDF"}</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Isi Kartu: Loading / Empty State / Tabel */}
+        {loading ? (
+          <div className="flex flex-col items-center justify-center gap-2 py-10 text-center">
+            <Loader2 className="h-5 w-5 animate-spin text-[#81B4B5]" />
+            <p className="text-xs" style={{ color: "var(--text-muted)" }}>
+              Memuat {activeMeta.title.toLowerCase()}...
+            </p>
+          </div>
+        ) : filteredRows.length === 0 ? (
+          <div
+            className="rounded-2xl border border-dashed p-8 text-center space-y-3"
+            style={{
+              backgroundColor: "var(--bg-panel)",
+              borderColor: "var(--border-subtle)",
+            }}
+          >
+            <div className="mx-auto flex h-9 w-9 items-center justify-center rounded-xl" style={{ color: "var(--text-muted)" }}>
+              <TabIcon tab={tab} className="h-7 w-7" />
+            </div>
+            <div className="space-y-1">
+              <p className="text-sm font-bold" style={{ color: "var(--text-primary)" }}>
+                {rows.length === 0
+                  ? `Belum ada ${activeMeta.title.toLowerCase()}`
+                  : "Data tidak ditemukan"}
+              </p>
+              <p className="text-xs" style={{ color: "var(--text-muted)" }}>
+                {rows.length === 0
+                  ? `Klik "+ Tambah ${activeMeta.label}"${tab === "siswa" ? " atau Import Excel" : ""} untuk mulai mengisi data.`
+                  : "Coba ubah kata kunci pencarian atau reset filter kelas."}
+              </p>
+            </div>
+            {rows.length === 0 ? (
+              <button
+                type="button"
+                onClick={openCreateModal}
+                className="btn-coral inline-flex items-center gap-2 px-4 py-2 text-xs"
+              >
+                <Plus className="h-4 w-4" />
+                Tambah {activeMeta.label} Pertama
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearch("");
+                  setKelasFilter("all");
+                  setPage(1);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-1.5 text-xs font-semibold cursor-pointer"
+                style={{
+                  backgroundColor: "var(--bg-card)",
+                  borderColor: "var(--border-subtle)",
+                  color: "var(--text-secondary)",
+                }}
+              >
+                Reset Filter
+              </button>
+            )}
+          </div>
+        ) : (
+          <>
+            <div
+              className="overflow-x-auto rounded-xl border"
+              style={{ borderColor: "var(--divider)" }}
+            >
+              <table className="w-full min-w-[580px] border-collapse text-left text-xs">
+                <thead>
+                  <tr
+                    className="text-[11px] font-bold uppercase tracking-wider"
+                    style={{
+                      backgroundColor: "var(--bg-soft)",
+                      color: "var(--text-muted)",
+                    }}
+                  >
+                    <th className="w-11 px-3 py-2.5 text-center">No</th>
+                    {tab === "ruangan" && <th className="w-24 px-3 py-2.5">Kode</th>}
+                    <th className="px-3 py-2.5">
+                      {tab === "kelas"
+                        ? "Nama Kelas"
+                        : tab === "mata_pelajaran"
+                          ? "Mata Pelajaran"
+                          : tab === "ruangan"
+                            ? "Nama Ruangan"
+                            : "Nama"}
+                    </th>
+                    {tab === "mata_pelajaran" && (
+                      <th className="w-32 px-3 py-2.5">Singkatan</th>
+                    )}
+                    {tab === "guru" && (
+                      <>
+                        <th className="w-36 px-3 py-2.5">NIP</th>
+                        <th className="px-3 py-2.5">Mapel</th>
+                      </>
+                    )}
+                    {tab === "siswa" && (
+                      <>
+                        <th className="w-28 px-3 py-2.5">NIS</th>
+                        <th className="w-28 px-3 py-2.5">Kelas</th>
+                      </>
+                    )}
+                    {isAccountTab && <th className="px-3 py-2.5">Akun &amp; Status</th>}
+                    <th className="w-32 px-3 py-2.5 text-right">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y" style={{ borderColor: "var(--divider)" }}>
+                  {pageRows.map((r, idx) => {
+                    const akun = r.akun_id ? akunMap[r.akun_id] : undefined;
+                    const rowNum = startIdx + idx + 1;
+                    const guruMapels =
+                      tab === "guru"
+                        ? (r.guru_mapel ?? [])
+                            .map((g) => mapelById.get(g.mapel_id))
+                            .filter((v): v is string => Boolean(v))
+                        : [];
+
+                    return (
+                      <tr
+                        key={r.id}
+                        className="transition-colors hover:bg-[#81B4B5]/10"
+                        style={{ borderColor: "var(--divider)" }}
+                      >
+                        <td
+                          className="px-3 py-2 text-center font-medium tabular"
+                          style={{ color: "var(--text-muted)" }}
+                        >
+                          {rowNum}
+                        </td>
+
+                        {tab === "ruangan" && (
+                          <td className="px-3 py-2 whitespace-nowrap">
+                            <span className="tint-teal inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold tabular">
+                              {r.kode || "-"}
+                            </span>
+                          </td>
+                        )}
+
+                        <td className="px-3 py-2">
+                          <div className="flex items-center gap-2 min-w-0">
+                            {isAccountTab && (
+                              <span
+                                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[9px] font-extrabold text-white"
+                                style={{
+                                  backgroundColor:
+                                    tab === "guru" ? "#1E4358" : "#81B4B5",
+                                }}
+                              >
+                                {getInitials(r.nama)}
+                              </span>
+                            )}
+                            <span
+                              className="font-semibold truncate"
+                              style={{ color: "var(--text-primary)" }}
+                            >
+                              {r.nama}
+                            </span>
+                          </div>
+                        </td>
+
+                        {tab === "mata_pelajaran" && (
+                          <td className="px-3 py-2 whitespace-nowrap">
+                            <span className="tint-teal inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold">
+                              {r.singkatan || "-"}
+                            </span>
+                          </td>
+                        )}
+
+                        {tab === "guru" && (
+                          <>
+                            <td
+                              className="px-3 py-2 tabular whitespace-nowrap"
+                              style={{ color: "var(--text-secondary)" }}
+                            >
+                              {r.nip || <span style={{ color: "var(--text-muted)" }}>—</span>}
+                            </td>
+                            <td className="px-3 py-2">
+                              <div className="flex flex-wrap gap-1">
+                                {guruMapels.length > 0 ? (
+                                  guruMapels.map((singkatan) => (
+                                    <span
+                                      key={singkatan}
+                                      className="tint-teal inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold"
+                                    >
+                                      {singkatan}
+                                    </span>
+                                  ))
+                                ) : (
+                                  <span style={{ color: "var(--text-muted)" }}>—</span>
+                                )}
+                              </div>
+                            </td>
+                          </>
+                        )}
+
+                        {tab === "siswa" && (
+                          <>
+                            <td
+                              className="px-3 py-2 tabular whitespace-nowrap"
+                              style={{ color: "var(--text-secondary)" }}
+                            >
+                              {r.nis || "-"}
+                            </td>
+                            <td className="px-3 py-2 whitespace-nowrap">
+                              <span className="tint-teal inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold">
+                                {(r.kelas_id && kelasById.get(r.kelas_id)) || "Tanpa kelas"}
+                              </span>
+                            </td>
+                          </>
+                        )}
+
+                        {isAccountTab && (
+                          <td className="px-3 py-2">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {!r.akun_id ? (
+                                <span className="tint-amber inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold whitespace-nowrap">
+                                  Belum punya akun
+                                </span>
+                              ) : akun?.aktif === false ? (
+                                <span className="tint-coral inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold whitespace-nowrap">
+                                  Nonaktif
+                                </span>
+                              ) : (
+                                <span className="tint-emerald inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold whitespace-nowrap">
+                                  Aktif
+                                </span>
+                              )}
+                              {akun?.perangkat_id && (
+                                <span
+                                  className="tint-teal inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-bold whitespace-nowrap"
+                                  title="Akun sedang terikat pada satu perangkat HP"
+                                >
+                                  <Smartphone className="h-2.5 w-2.5" />
+                                  Terikat HP
+                                </span>
+                              )}
+                              {akun?.email && (
+                                <span
+                                  className="text-[11px] truncate max-w-[180px]"
+                                  style={{ color: "var(--text-muted)" }}
+                                  title={akun.email}
+                                >
+                                  {akun.email}
+                                </span>
+                              )}
+                            </div>
+                          </td>
+                        )}
+
+                        <td className="px-3 py-2 whitespace-nowrap">
+                          <div className="flex items-center justify-end gap-1">
+                            {isAccountTab && r.akun_id && akun && (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  onClick={() => requestToggleActive(r, !akun.aktif)}
+                                  title={akun.aktif ? "Nonaktifkan akun" : "Aktifkan akun"}
+                                  aria-label={akun.aktif ? "Nonaktifkan akun" : "Aktifkan akun"}
+                                  className={`${akun.aktif ? "tint-coral" : "tint-emerald"} inline-flex h-7 w-7 items-center justify-center rounded-lg cursor-pointer transition hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-40`}
+                                >
+                                  {akun.aktif ? (
+                                    <UserX className="h-3.5 w-3.5" />
+                                  ) : (
+                                    <UserCheck className="h-3.5 w-3.5" />
+                                  )}
+                                </button>
+
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  onClick={() => requestResetPassword(r)}
+                                  title="Reset password ke bawaan"
+                                  aria-label="Reset password ke bawaan"
+                                  className="tint-amber inline-flex h-7 w-7 items-center justify-center rounded-lg cursor-pointer transition hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-40"
+                                >
+                                  <KeyRound className="h-3.5 w-3.5" />
+                                </button>
+
+                                {akun.perangkat_id && (
+                                  <button
+                                    type="button"
+                                    disabled={busy}
+                                    onClick={() => requestResetSession(r)}
+                                    title="Reset sesi perangkat HP"
+                                    aria-label="Reset sesi perangkat HP"
+                                    className="tint-teal inline-flex h-7 w-7 items-center justify-center rounded-lg cursor-pointer transition hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-40"
+                                  >
+                                    <Smartphone className="h-3.5 w-3.5" />
+                                  </button>
+                                )}
+                              </>
+                            )}
+
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => openEditModal(r)}
+                              title={`Edit ${activeMeta.label.toLowerCase()}`}
+                              aria-label={`Edit ${activeMeta.label.toLowerCase()}`}
+                              className="tint-teal inline-flex h-7 w-7 items-center justify-center rounded-lg cursor-pointer transition hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-40"
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                            </button>
+
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => requestDelete(r)}
+                              title={`Hapus ${activeMeta.label.toLowerCase()}`}
+                              aria-label={`Hapus ${activeMeta.label.toLowerCase()}`}
+                              className="tint-coral inline-flex h-7 w-7 items-center justify-center rounded-lg cursor-pointer transition hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-40"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Footer Pagination */}
+            <div
+              className="flex flex-wrap items-center justify-between gap-2 text-[11px]"
+              style={{ color: "var(--text-muted)" }}
+            >
+              <span className="tabular">
+                Menampilkan{" "}
+                <strong style={{ color: "var(--text-primary)" }}>{startIdx + 1}</strong>–
+                <strong style={{ color: "var(--text-primary)" }}>
+                  {Math.min(startIdx + PAGE_SIZE, filteredRows.length)}
+                </strong>{" "}
+                dari{" "}
+                <strong style={{ color: "var(--text-primary)" }}>
+                  {filteredRows.length}
+                </strong>{" "}
+                data
+              </span>
+
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  disabled={safePage <= 1}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  aria-label="Halaman sebelumnya"
+                  title="Halaman sebelumnya"
+                  className="inline-flex h-7 w-7 items-center justify-center rounded-lg border cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
                   style={{
-                    backgroundColor: "var(--bg-soft)",
+                    backgroundColor: "var(--bg-panel)",
                     borderColor: "var(--border-subtle)",
                     color: "var(--text-primary)",
                   }}
                 >
-                  <Search className="h-[22px] w-[22px] shrink-0" />
-                  Reset Filter
+                  <ChevronLeft className="h-3.5 w-3.5" />
                 </button>
-              )}
+
+                {pageNumbers.map((num) => (
+                  <button
+                    key={num}
+                    type="button"
+                    onClick={() => setPage(num)}
+                    aria-label={`Halaman ${num}`}
+                    aria-current={num === safePage ? "page" : undefined}
+                    className="inline-flex h-7 min-w-7 items-center justify-center rounded-lg border px-1.5 text-[11px] font-bold tabular cursor-pointer transition"
+                    style={
+                      num === safePage
+                        ? {
+                            backgroundColor: "var(--btn-primary-bg)",
+                            borderColor: "var(--btn-primary-bg)",
+                            color: "var(--btn-primary-text)",
+                          }
+                        : {
+                            backgroundColor: "var(--bg-panel)",
+                            borderColor: "var(--border-subtle)",
+                            color: "var(--text-secondary)",
+                          }
+                    }
+                  >
+                    {num}
+                  </button>
+                ))}
+
+                <button
+                  type="button"
+                  disabled={safePage >= totalPages}
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  aria-label="Halaman berikutnya"
+                  title="Halaman berikutnya"
+                  className="inline-flex h-7 w-7 items-center justify-center rounded-lg border cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
+                  style={{
+                    backgroundColor: "var(--bg-panel)",
+                    borderColor: "var(--border-subtle)",
+                    color: "var(--text-primary)",
+                  }}
+                >
+                  <ChevronRight className="h-3.5 w-3.5" />
+                </button>
+              </div>
             </div>
-          ) : (
-            /* Tabel Data Responsif */
-            <>
-              <div className="min-w-0 2xl:max-h-[72vh] 2xl:overflow-y-auto">
-                <table className="block w-full table-fixed border-collapse text-left text-[18px] 2xl:table">
-                  <thead className="sticky top-0 z-10 hidden text-[16px] 2xl:table-header-group">
-                    <tr className="thead-nilai">
-                      <th className="w-[56px] px-3 py-4 text-center font-bold">
-                        No
-                      </th>
-                      {tab === "ruangan" && (
-                        <th className="px-4 py-3 font-bold">Kode</th>
-                      )}
-                      <th className="px-4 py-3 font-bold">
-                        {tab === "kelas"
-                          ? "Nama Kelas"
-                          : tab === "mata_pelajaran"
-                            ? "Mata Pelajaran"
-                            : tab === "ruangan"
-                              ? "Nama Ruangan"
-                              : "Nama"}
-                      </th>
-                      {tab === "mata_pelajaran" && (
-                        <th className="px-4 py-3 font-bold">Singkatan</th>
-                      )}
-                      {tab === "guru" && (
-                        <>
-                          <th className="px-4 py-3 font-bold">NIP</th>
-                          <th className="px-4 py-3 font-bold">Mapel</th>
-                        </>
-                      )}
-                      {tab === "siswa" && (
-                        <>
-                          <th className="px-4 py-3 font-bold">NIS</th>
-                          <th className="px-4 py-3 font-bold">Kelas</th>
-                        </>
-                      )}
-                      {isAccountTab && (
-                        <th className="px-4 py-3 font-bold">Akun &amp; Status</th>
-                      )}
-                      <th className="w-[320px] px-3 py-4 text-left font-bold">
-                        Aksi
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody
-                    className="grid gap-4 p-3 sm:p-4 2xl:table-row-group 2xl:divide-y 2xl:p-0"
-                    style={{ borderColor: "var(--divider)" }}
-                  >
-                    {pageRows.map((r, idx) => {
-                      const akun = r.akun_id ? akunMap[r.akun_id] : undefined;
-                      const rowNum = startIdx + idx + 1;
-                      const guruMapels =
-                        tab === "guru"
-                          ? (r.guru_mapel ?? [])
-                              .map((g) => mapelById.get(g.mapel_id))
-                              .filter((v): v is string => Boolean(v))
-                          : [];
+          </>
+        )}
+      </section>
 
-                      return (
-                        <tr
-                          key={r.id}
-                          className="grid min-h-[80px] min-w-0 grid-cols-1 rounded-2xl border transition-colors duration-200 odd:bg-[var(--bg-card)] even:bg-[var(--bg-soft)] hover:bg-[var(--accent-aqua)] sm:grid-cols-2 2xl:table-row 2xl:h-[80px] 2xl:rounded-none 2xl:border-0"
-                          style={{ borderColor: "var(--divider)" }}
-                        >
-                          <td
-                            className="block min-w-0 px-4 py-3 text-[18px] font-semibold tabular 2xl:table-cell 2xl:px-3 2xl:text-center"
-                            style={{ color: "var(--text-secondary)" }}
-                          >
-                            <span className="mr-2 text-[16px] font-bold 2xl:hidden">
-                              No:
-                            </span>
-                            {rowNum}
-                          </td>
-
-                          {tab === "ruangan" && (
-                            <td className="block min-w-0 break-words px-4 py-4 align-middle 2xl:table-cell 2xl:px-3">
-                              <span className="mb-2 block text-[16px] font-bold text-[var(--text-secondary)] 2xl:hidden">
-                                Kode
-                              </span>
-                              <span className="tint-teal inline-flex rounded-lg px-2.5 py-1 font-bold tabular">
-                                {r.kode || "-"}
-                              </span>
-                            </td>
-                          )}
-
-                          <td className="block min-w-0 break-words px-4 py-4 align-middle 2xl:table-cell 2xl:px-3">
-                            <span className="mb-2 block text-[16px] font-bold text-[var(--text-secondary)] 2xl:hidden">
-                              {tab === "kelas"
-                                ? "Nama Kelas"
-                                : tab === "mata_pelajaran"
-                                  ? "Mata Pelajaran"
-                                  : tab === "ruangan"
-                                    ? "Nama Ruangan"
-                                    : "Nama"}
-                            </span>
-                            <div className="flex min-w-0 items-center gap-3">
-                              {isAccountTab && (
-                                <div
-                                  className="flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-2xl text-[18px] font-extrabold text-[var(--btn-primary-text)]"
-                                  style={{
-                                    backgroundColor: "var(--btn-primary-bg)",
-                                  }}
-                                >
-                                  {getInitials(r.nama)}
-                                </div>
-                              )}
-                              <span
-                                className="min-w-0 break-words text-[18px] font-bold leading-relaxed"
-                                style={{ color: "var(--text-primary)" }}
-                              >
-                                {r.nama}
-                              </span>
-                            </div>
-                          </td>
-
-                          {tab === "mata_pelajaran" && (
-                            <td className="block min-w-0 break-words px-4 py-4 align-middle 2xl:table-cell 2xl:px-3">
-                              <span className="mb-2 block text-[16px] font-bold text-[var(--text-secondary)] 2xl:hidden">
-                                Singkatan
-                              </span>
-                              <span className="tint-teal inline-flex max-w-full break-words rounded-full px-3 py-1 text-[18px] font-bold">
-                                {r.singkatan || "-"}
-                              </span>
-                            </td>
-                          )}
-
-                          {tab === "guru" && (
-                            <>
-                              <td
-                                className="block min-w-0 break-words px-4 py-4 text-[18px] tabular 2xl:table-cell 2xl:px-3"
-                                style={{ color: "var(--text-secondary)" }}
-                              >
-                                <span className="mb-2 block text-[16px] font-bold 2xl:hidden">
-                                  NIP
-                                </span>
-                                {r.nip || (
-                                  <span style={{ color: "var(--text-secondary)" }}>
-                                    —
-                                  </span>
-                                )}
-                              </td>
-                              <td className="block min-w-0 break-words px-4 py-4 align-middle 2xl:table-cell 2xl:px-3">
-                                <span className="mb-2 block text-[16px] font-bold text-[var(--text-secondary)] 2xl:hidden">
-                                  Mapel
-                                </span>
-                                <div className="flex flex-wrap gap-[8px]">
-                                  {guruMapels.length > 0 ? (
-                                    guruMapels.map((singkatan) => (
-                                      <span
-                                        key={singkatan}
-                                        className="tint-teal inline-flex rounded-full px-2 py-0.5 text-[18px] font-bold"
-                                      >
-                                        {singkatan}
-                                      </span>
-                                    ))
-                                  ) : (
-                                    <span style={{ color: "var(--text-secondary)" }}>
-                                      —
-                                    </span>
-                                  )}
-                                </div>
-                              </td>
-                            </>
-                          )}
-
-                          {tab === "siswa" && (
-                            <>
-                              <td
-                                className="block min-w-0 break-words px-4 py-4 text-[18px] font-medium tabular 2xl:table-cell 2xl:px-3"
-                                style={{ color: "var(--text-secondary)" }}
-                              >
-                                <span className="mb-2 block text-[16px] font-bold 2xl:hidden">
-                                  NIS
-                                </span>
-                                {r.nis || "-"}
-                              </td>
-                              <td className="block min-w-0 break-words px-4 py-4 align-middle 2xl:table-cell 2xl:px-3">
-                                <span className="mb-2 block text-[16px] font-bold text-[var(--text-secondary)] 2xl:hidden">
-                                  Kelas
-                                </span>
-                                <span className="tint-teal inline-flex max-w-full break-words rounded-full px-3 py-1 text-[18px] font-bold">
-                                  {(r.kelas_id && kelasById.get(r.kelas_id)) ||
-                                    "Tanpa kelas"}
-                                </span>
-                              </td>
-                            </>
-                          )}
-
-                          {isAccountTab && (
-                            <td className="block min-w-0 break-words px-4 py-4 align-middle 2xl:table-cell 2xl:px-3">
-                              <span className="mb-2 block text-[16px] font-bold text-[var(--text-secondary)] 2xl:hidden">
-                                Akun &amp; Status
-                              </span>
-                              <div className="flex min-w-0 flex-col gap-[8px]">
-                                <div className="flex flex-wrap items-center gap-[8px]">
-                                  {!r.akun_id ? (
-                                    <span className="tint-amber inline-flex rounded-full px-2 py-0.5 text-[16px] font-bold">
-                                      Belum punya akun
-                                    </span>
-                                  ) : akun?.aktif === false ? (
-                                    <span className="tint-coral inline-flex rounded-full px-2 py-0.5 text-[16px] font-bold">
-                                      Nonaktif
-                                    </span>
-                                  ) : (
-                                    <span className="tint-emerald inline-flex rounded-full px-2 py-0.5 text-[16px] font-bold">
-                                      Aktif
-                                    </span>
-                                  )}
-                                  {akun?.perangkat_id && (
-                                    <span
-                                      className="tint-teal inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[16px] font-bold"
-                                      title="Akun sedang terikat pada satu perangkat HP"
-                                    >
-                                      <Smartphone className="h-[18px] w-[18px] shrink-0" />
-                                      Terikat HP
-                                    </span>
-                                  )}
-                                </div>
-                                {akun?.email && (
-                                  <span
-                                    className="min-w-0 break-all text-[18px] font-medium leading-relaxed text-[var(--text-primary)]"
-                                    title={akun.email}
-                                  >
-                                    {akun.email}
-                                  </span>
-                                )}
-                              </div>
-                            </td>
-                          )}
-
-                          <td className="col-span-full block min-w-0 px-4 py-3 align-middle 2xl:table-cell 2xl:px-3">
-                            <span className="mb-2 block text-[16px] font-bold text-[var(--text-secondary)] 2xl:hidden">
-                              Aksi
-                            </span>
-                            <div className="grid min-w-0 grid-cols-2 gap-[8px]">
-                              {isAccountTab && r.akun_id && akun && (
-                                <>
-                                  <button
-                                    type="button"
-                                    disabled={busy}
-                                    onClick={() => requestToggleActive(r, !akun.aktif)}
-                                    title={akun.aktif ? "Nonaktifkan akun" : "Aktifkan akun"}
-                                    aria-label={akun.aktif ? "Nonaktifkan akun" : "Aktifkan akun"}
-                                    className={`min-h-[52px] ${akun.aktif ? "tint-coral" : "tint-emerald"} inline-flex min-h-[52px] min-w-0 items-center justify-start gap-[8px] rounded-xl px-[8px] py-[8px] text-[16px] font-bold leading-snug cursor-pointer transition hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--border-input-focus)] disabled:cursor-not-allowed disabled:opacity-40`}
-                                  >
-                                    {akun.aktif ? (
-                                      <UserX className="h-[20px] w-[20px] shrink-0" />
-                                    ) : (
-                                      <UserCheck className="h-[20px] w-[20px] shrink-0" />
-                                    )}
-                                    <span className="min-w-0 break-words">
-                                      {akun.aktif ? "Nonaktifkan" : "Aktifkan"}
-                                    </span>
-                                  </button>
-
-                                  <button
-                                    type="button"
-                                    disabled={busy}
-                                    onClick={() => requestResetPassword(r)}
-                                    title="Reset password ke bawaan"
-                                    aria-label="Reset password ke bawaan"
-                                    className="tint-amber inline-flex min-h-[52px] min-w-0 items-center justify-start gap-[8px] rounded-xl px-[8px] py-[8px] text-[16px] font-bold leading-snug cursor-pointer transition hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--border-input-focus)] disabled:cursor-not-allowed disabled:opacity-40"
-                                  >
-                                    <KeyRound className="h-[20px] w-[20px] shrink-0" />
-                                    <span className="min-w-0 break-words">
-                                      Reset Password
-                                    </span>
-                                  </button>
-
-                                  {akun.perangkat_id && (
-                                    <button
-                                      type="button"
-                                      disabled={busy}
-                                      onClick={() => requestResetSession(r)}
-                                      title="Reset sesi perangkat HP"
-                                      aria-label="Reset sesi perangkat HP"
-                                      className="tint-teal inline-flex min-h-[52px] min-w-0 items-center justify-start gap-[8px] rounded-xl px-[8px] py-[8px] text-[16px] font-bold leading-snug cursor-pointer transition hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--border-input-focus)] disabled:cursor-not-allowed disabled:opacity-40"
-                                    >
-                                      <Smartphone className="h-[20px] w-[20px] shrink-0" />
-                                      <span className="min-w-0 break-words">
-                                        Reset Sesi
-                                      </span>
-                                    </button>
-                                  )}
-                                </>
-                              )}
-
-                              <button
-                                type="button"
-                                disabled={busy}
-                                onClick={() => openEditModal(r)}
-                                title={`Edit ${activeMeta.label.toLowerCase()}`}
-                                aria-label={`Edit ${activeMeta.label.toLowerCase()}`}
-                                className="tint-teal inline-flex min-h-[52px] min-w-0 items-center justify-start gap-[8px] rounded-xl px-[8px] py-[8px] text-[16px] font-bold leading-snug cursor-pointer transition hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--border-input-focus)] disabled:cursor-not-allowed disabled:opacity-40"
-                              >
-                                <Pencil className="h-[20px] w-[20px] shrink-0" />
-                                <span>Edit</span>
-                              </button>
-
-                              <button
-                                type="button"
-                                disabled={busy}
-                                onClick={() => requestDelete(r)}
-                                title={`Hapus ${activeMeta.label.toLowerCase()}`}
-                                aria-label={`Hapus ${activeMeta.label.toLowerCase()}`}
-                                className="tint-coral inline-flex min-h-[52px] min-w-0 items-center justify-start gap-[8px] rounded-xl px-[8px] py-[8px] text-[16px] font-bold leading-snug cursor-pointer transition hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--border-input-focus)] disabled:cursor-not-allowed disabled:opacity-40"
-                              >
-                                <Trash2 className="h-[20px] w-[20px] shrink-0" />
-                                <span>Hapus</span>
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-
-              {/* Footer Pagination */}
-              <div
-                className="flex flex-col gap-4 border-t px-4 py-5 text-[16px] leading-relaxed text-[var(--text-primary)] xl:flex-row xl:items-center xl:justify-between"
-                style={{ borderColor: "var(--divider)" }}
-              >
-                <span className="tabular">
-                  Menampilkan{" "}
-                  <strong style={{ color: "var(--text-primary)" }}>
-                    {startIdx + 1}
-                  </strong>
-                  –
-                  <strong style={{ color: "var(--text-primary)" }}>
-                    {Math.min(startIdx + PAGE_SIZE, filteredRows.length)}
-                  </strong>{" "}
-                  dari{" "}
-                  <strong style={{ color: "var(--text-primary)" }}>
-                    {filteredRows.length}
-                  </strong>{" "}
-                  data
-                </span>
-
-                <div className="flex flex-wrap items-center gap-[8px]">
-                  <button
-                    type="button"
-                    disabled={safePage <= 1}
-                    onClick={() => setPage((p) => Math.max(1, p - 1))}
-                    aria-label="Halaman sebelumnya"
-                    className="inline-flex min-h-[52px] min-w-[52px] items-center justify-center gap-[8px] rounded-xl border px-3 py-2 text-[16px] font-bold cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--border-input-focus)] disabled:cursor-not-allowed disabled:opacity-40"
-                    style={{
-                      backgroundColor: "var(--bg-panel)",
-                      borderColor: "var(--border-subtle)",
-                      color: "var(--text-primary)",
-                    }}
-                  >
-                    <ChevronLeft className="h-[22px] w-[22px] shrink-0" />
-                    <span>Sebelumnya</span>
-                  </button>
-
-                  {pageNumbers.map((num) => (
-                    <button
-                      key={num}
-                      type="button"
-                      onClick={() => setPage(num)}
-                      aria-label={`Halaman ${num}`}
-                      aria-current={num === safePage ? "page" : undefined}
-                      className="inline-flex min-h-[52px] min-w-[52px] items-center justify-center rounded-xl border px-3 py-2 text-[16px] font-bold tabular cursor-pointer transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--border-input-focus)]"
-                      style={
-                        num === safePage
-                          ? {
-                              backgroundColor: "var(--btn-primary-bg)",
-                              borderColor: "var(--btn-primary-bg)",
-                              color: "var(--btn-primary-text)",
-                            }
-                          : {
-                              backgroundColor: "var(--bg-panel)",
-                              borderColor: "var(--border-subtle)",
-                              color: "var(--text-secondary)",
-                            }
-                      }
-                    >
-                      <BookOpen className="h-[20px] w-[20px] shrink-0" />
-                      <span>{num}</span>
-                    </button>
-                  ))}
-
-                  <button
-                    type="button"
-                    disabled={safePage >= totalPages}
-                    onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                    aria-label="Halaman berikutnya"
-                    className="inline-flex min-h-[52px] min-w-[52px] items-center justify-center gap-[8px] rounded-xl border px-3 py-2 text-[16px] font-bold cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--border-input-focus)] disabled:cursor-not-allowed disabled:opacity-40"
-                    style={{
-                      backgroundColor: "var(--bg-panel)",
-                      borderColor: "var(--border-subtle)",
-                      color: "var(--text-primary)",
-                    }}
-                  >
-                    <span>Berikutnya</span>
-                    <ChevronRight className="h-[22px] w-[22px] shrink-0" />
-                  </button>
-                </div>
-              </div>
-            </>
-          )}
-        </section>
-      </div>
-
-      {/* Modal Tambah / Edit Data */}
+      {/* Modal Tambah / Edit Data (gaya selaras ExamModals.tsx) */}
       {formOpen && (
         <div
-          className="md-backdrop-enter fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4 backdrop-blur-[2px]"
+          className="md-backdrop-enter fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="md-form-modal-title"
           onClick={() => !busy && closeFormModal()}
         >
           <div
-            className="md-modal-enter max-h-[90dvh] w-full max-w-2xl overflow-y-auto rounded-3xl border shadow-2xl"
+            className="md-modal-enter max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl border p-5 sm:p-6 shadow-2xl"
             style={{
               backgroundColor: "var(--bg-card)",
               borderColor: "var(--border-subtle)",
             }}
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="h-1.5 w-full" style={{ backgroundColor: "#81B4B5" }} />
-
-            <div className="p-5 sm:p-8">
-              <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
-                <div className="flex items-center gap-3">
-                  <div className="tint-teal flex h-10 w-10 shrink-0 items-center justify-center rounded-xl">
-                    <TabIcon tab={tab} className="h-5 w-5" />
-                  </div>
-                  <div>
-                    <h3
-                      id="md-form-modal-title"
-                      className="text-[24px] font-extrabold"
-                      style={{ color: "var(--text-primary)" }}
-                    >
-                      {editId ? `Edit ${activeMeta.label}` : `Tambah ${activeMeta.label}`}
-                    </h3>
-                    <p
-                      className="text-[16px]"
-                      style={{ color: "var(--text-secondary)" }}
-                    >
-                      Lengkapi data berikut lalu simpan.
-                    </p>
-                  </div>
+            <div className="mb-4 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="tint-teal flex h-8 w-8 shrink-0 items-center justify-center rounded-xl">
+                  <TabIcon tab={tab} className="h-4 w-4" />
                 </div>
+                <div className="min-w-0">
+                  <h3
+                    id="md-form-modal-title"
+                    className="text-base font-bold leading-tight"
+                    style={{ color: "var(--text-primary)" }}
+                  >
+                    {editId ? `Edit ${activeMeta.label}` : `Tambah ${activeMeta.label}`}
+                  </h3>
+                  <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
+                    Lengkapi data berikut lalu simpan.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={closeFormModal}
+                aria-label="Tutup modal"
+                className="rounded-lg p-1.5 cursor-pointer hover:bg-black/5 disabled:opacity-50"
+                style={{ color: "var(--text-muted)" }}
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {formError && (
+              <div
+                role="alert"
+                className="tint-coral mb-3 flex items-start gap-2 rounded-xl px-3 py-2 text-xs font-semibold"
+              >
+                <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                <span>{formError}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleSave} className="space-y-3.5">
+              {activeMeta.fields.map((f) => (
+                <div key={f.key}>
+                  <label
+                    htmlFor={`md-field-${f.key}`}
+                    className="mb-1 block text-xs font-semibold"
+                    style={{ color: "var(--text-secondary)" }}
+                  >
+                    {f.label}{" "}
+                    {f.optional && (
+                      <span className="font-normal" style={{ color: "var(--text-muted)" }}>
+                        (opsional)
+                      </span>
+                    )}
+                  </label>
+                  <input
+                    id={`md-field-${f.key}`}
+                    type="text"
+                    className={INPUT_CLASS}
+                    style={INPUT_STYLE}
+                    placeholder={f.placeholder}
+                    value={form[f.key] ?? ""}
+                    onChange={(e) => setForm({ ...form, [f.key]: e.target.value })}
+                    disabled={busy}
+                  />
+                </div>
+              ))}
+
+              {tab === "siswa" && (
+                <div>
+                  <label
+                    htmlFor="md-field-kelas"
+                    className="mb-1 block text-xs font-semibold"
+                    style={{ color: "var(--text-secondary)" }}
+                  >
+                    Kelas
+                  </label>
+                  <select
+                    id="md-field-kelas"
+                    className={INPUT_CLASS}
+                    style={INPUT_STYLE}
+                    value={form.kelas_id ?? ""}
+                    onChange={(e) => setForm({ ...form, kelas_id: e.target.value })}
+                    disabled={busy}
+                  >
+                    <option value="">Pilih kelas...</option>
+                    {kelas.map((k) => (
+                      <option key={k.id} value={k.id}>
+                        {k.nama}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              {tab === "guru" && (
+                <div>
+                  <div className="mb-1.5 flex items-center justify-between text-xs">
+                    <span className="font-semibold" style={{ color: "var(--text-secondary)" }}>
+                      Mata Pelajaran (pilih 1–2)
+                    </span>
+                    <span className="font-bold tabular" style={{ color: "var(--text-muted)" }}>
+                      {mapelIds.length}/2 dipilih
+                    </span>
+                  </div>
+                  {mapel.length === 0 ? (
+                    <p className="text-xs italic" style={{ color: "var(--text-muted)" }}>
+                      Belum ada data mata pelajaran. Tambahkan di tab Mapel terlebih dahulu.
+                    </p>
+                  ) : (
+                    <div className="flex max-h-40 flex-wrap gap-1.5 overflow-y-auto py-0.5">
+                      {mapel.map((m) => {
+                        const checked = mapelIds.includes(m.id);
+                        const disabled = !checked && mapelIds.length >= 2;
+                        return (
+                          <label
+                            key={m.id}
+                            className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-bold transition ${
+                              disabled
+                                ? "opacity-45 cursor-not-allowed"
+                                : "cursor-pointer hover:opacity-90"
+                            }`}
+                            style={
+                              checked
+                                ? {
+                                    backgroundColor: "#1E4358",
+                                    borderColor: "#1E4358",
+                                    color: "#CFE8E9",
+                                  }
+                                : {
+                                    backgroundColor: "var(--bg-panel)",
+                                    borderColor: "var(--border-subtle)",
+                                    color: "var(--text-secondary)",
+                                  }
+                            }
+                          >
+                            <input
+                              type="checkbox"
+                              className="sr-only"
+                              checked={checked}
+                              disabled={disabled || busy}
+                              onChange={(e) =>
+                                setMapelIds(
+                                  e.target.checked
+                                    ? [...mapelIds, m.id]
+                                    : mapelIds.filter((id) => id !== m.id)
+                                )
+                              }
+                            />
+                            <span>{m.singkatan || m.nama}</span>
+                            {checked && <CheckCircle2 className="h-3 w-3 shrink-0" />}
+                          </label>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <div
+                className="flex items-center justify-end gap-2 pt-3 border-t"
+                style={{ borderColor: "var(--divider)" }}
+              >
                 <button
                   type="button"
                   disabled={busy}
                   onClick={closeFormModal}
-                  aria-label="Tutup modal"
-                  className="inline-flex min-h-[52px] shrink-0 items-center justify-center gap-[8px] px-3 py-2 text-[18px] font-bold cursor-pointer transition hover:bg-[var(--bg-soft)] disabled:opacity-50"
-                  style={{ color: "var(--text-secondary)" }}
+                  className="rounded-xl border px-4 py-1.5 text-xs font-semibold cursor-pointer disabled:opacity-50"
+                  style={{
+                    borderColor: "var(--border-subtle)",
+                    color: "var(--text-secondary)",
+                  }}
                 >
-                  <X className="h-[20px] w-[20px]" />
-                  <span>Tutup</span>
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="btn-primary inline-flex items-center gap-1.5 rounded-xl px-4 py-1.5 text-xs disabled:opacity-50"
+                >
+                  {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                  {editId ? "Simpan Perubahan" : `Tambah ${activeMeta.label}`}
                 </button>
               </div>
-
-              {formError && (
-                <div
-                  role="alert"
-                  className="tint-coral mb-4 flex items-start gap-2 rounded-xl px-3.5 py-2.5 text-[16px] font-semibold"
-                >
-                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                  <span>{formError}</span>
-                </div>
-              )}
-
-              <form onSubmit={handleSave} className="space-y-5">
-                {activeMeta.fields.map((f) => (
-                  <div key={f.key}>
-                    <label
-                      htmlFor={`md-field-${f.key}`}
-                      className="mb-2 block text-[18px] font-bold"
-                      style={{ color: "var(--text-secondary)" }}
-                    >
-                      {f.label}{" "}
-                      {f.optional && (
-                        <span
-                          className="font-normal"
-                          style={{ color: "var(--text-secondary)" }}
-                        >
-                          (opsional)
-                        </span>
-                      )}
-                    </label>
-                    <input
-                      id={`md-field-${f.key}`}
-                      type="text"
-                      className={inputCls}
-                      style={inputStyle}
-                      placeholder={f.placeholder}
-                      value={form[f.key] ?? ""}
-                      onChange={(e) => setForm({ ...form, [f.key]: e.target.value })}
-                      disabled={busy}
-                    />
-                  </div>
-                ))}
-
-                {tab === "siswa" && (
-                  <div>
-                    <label
-                      htmlFor="md-field-kelas"
-                      className="mb-2 block text-[18px] font-bold"
-                      style={{ color: "var(--text-secondary)" }}
-                    >
-                      Kelas
-                    </label>
-                    <select
-                      id="md-field-kelas"
-                      className={inputCls}
-                      style={inputStyle}
-                      value={form.kelas_id ?? ""}
-                      onChange={(e) => setForm({ ...form, kelas_id: e.target.value })}
-                      disabled={busy}
-                    >
-                      <option value="">Pilih kelas...</option>
-                      {kelas.map((k) => (
-                        <option key={k.id} value={k.id}>
-                          {k.nama}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                )}
-
-                {tab === "guru" && (
-                  <div>
-                    <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[18px]">
-                      <span
-                        className="font-semibold"
-                        style={{ color: "var(--text-secondary)" }}
-                      >
-                        Mata Pelajaran (pilih 1–2)
-                      </span>
-                      <span
-                        className="font-bold tabular"
-                        style={{ color: "var(--text-secondary)" }}
-                      >
-                        {mapelIds.length}/2 dipilih
-                      </span>
-                    </div>
-                    {mapel.length === 0 ? (
-                      <p
-                        className="text-[16px] italic"
-                        style={{ color: "var(--text-secondary)" }}
-                      >
-                        Belum ada data mata pelajaran. Tambahkan di tab Mapel terlebih dahulu.
-                      </p>
-                    ) : (
-                      <div className="flex max-h-[240px] flex-wrap gap-3 overflow-y-auto p-1">
-                        {mapel.map((m) => {
-                          const checked = mapelIds.includes(m.id);
-                          const disabled = !checked && mapelIds.length >= 2;
-                          return (
-                            <label
-                              key={m.id}
-                              className={`inline-flex min-h-[52px] items-center gap-[8px] rounded-2xl border px-4 py-3 text-[18px] font-bold transition duration-200 focus-within:ring-2 focus-within:ring-[var(--border-input-focus)] ${
-                                disabled
-                                  ? "opacity-45 cursor-not-allowed"
-                                  : "cursor-pointer hover:opacity-90"
-                              }`}
-                              style={
-                                checked
-                                  ? {
-                                      backgroundColor: "#112840",
-                                      borderColor: "#112840",
-                                      color: "#FFFFFF",
-                                    }
-                                  : {
-                                      backgroundColor: "var(--bg-panel)",
-                                      borderColor: "var(--border-subtle)",
-                                      color: "var(--text-secondary)",
-                                    }
-                              }
-                            >
-                              <input
-                                type="checkbox"
-                                className="sr-only"
-                                checked={checked}
-                                disabled={disabled || busy}
-                                onChange={(e) =>
-                                  setMapelIds(
-                                    e.target.checked
-                                      ? [...mapelIds, m.id]
-                                      : mapelIds.filter((id) => id !== m.id)
-                                  )
-                                }
-                              />
-                              <BookOpen
-                                aria-hidden="true"
-                                className="h-[20px] w-[20px] shrink-0"
-                              />
-                              <span>{m.singkatan || m.nama}</span>
-                              {checked && (
-                                <CheckCircle2
-                                  aria-hidden="true"
-                                  className="h-[20px] w-[20px] shrink-0"
-                                />
-                              )}
-                            </label>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                <div
-                  className="sticky bottom-0 flex flex-wrap items-center justify-end gap-3 border-t bg-[var(--bg-card)] pt-5 pb-1"
-                  style={{ borderColor: "var(--divider)" }}
-                >
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={closeFormModal}
-                    className="inline-flex min-h-[52px] items-center justify-center gap-[8px] border px-5 py-3 text-[18px] font-bold cursor-pointer disabled:opacity-50"
-                    style={{
-                      backgroundColor: "var(--bg-soft)",
-                      borderColor: "var(--border-subtle)",
-                      color: "var(--text-primary)",
-                    }}
-                  >
-                    <X className="h-[20px] w-[20px]" />
-                    Batal
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={busy}
-                    className="min-h-[52px] btn-primary inline-flex items-center gap-1.5 px-5 py-2 text-[16px] disabled:opacity-50"
-                  >
-                    {busy && (
-                      <Loader2 className="h-[20px] w-[20px] animate-spin" />
-                    )}
-                    {!busy && <CheckCircle2 className="h-[20px] w-[20px]" />}
-                    {editId ? "Simpan Perubahan" : `Tambah ${activeMeta.label}`}
-                  </button>
-                </div>
-              </form>
-            </div>
+            </form>
           </div>
         </div>
       )}
 
-      {/* Modal Import Excel Siswa (F-014) */}
+      {/* Modal Import Excel Siswa (F-014, gaya selaras ExamModals.tsx) */}
       {importOpen && (
         <div
-          className="md-backdrop-enter fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4 backdrop-blur-[2px]"
+          className="md-backdrop-enter fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="md-import-modal-title"
           onClick={() => !busy && closeImportModal()}
         >
           <div
-            className="md-modal-enter flex max-h-[90dvh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl border shadow-2xl"
+            className="md-modal-enter flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border shadow-2xl"
             style={{
               backgroundColor: "var(--bg-card)",
               borderColor: "var(--border-subtle)",
@@ -1820,31 +1762,23 @@ export default function MasterDataPage() {
             onClick={(e) => e.stopPropagation()}
           >
             <div
-              className="h-1.5 w-full shrink-0"
-              style={{ backgroundColor: "#1A6B5F" }}
-            />
-
-            <div
-              className="flex shrink-0 flex-wrap items-start justify-between gap-4 border-b p-5 sm:p-8"
+              className="flex shrink-0 items-center justify-between gap-3 border-b px-5 py-4"
               style={{ borderColor: "var(--divider)" }}
             >
-              <div className="flex items-center gap-3">
-                <div className="tint-emerald flex h-10 w-10 shrink-0 items-center justify-center rounded-xl">
-                  <FileSpreadsheet className="h-5 w-5" />
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="tint-emerald flex h-8 w-8 shrink-0 items-center justify-center rounded-xl">
+                  <FileSpreadsheet className="h-4 w-4" />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <h3
                     id="md-import-modal-title"
-                    className="text-[24px] font-extrabold"
+                    className="text-base font-bold leading-tight"
                     style={{ color: "var(--text-primary)" }}
                   >
                     Import Siswa dari Excel
                   </h3>
-                  <p
-                    className="text-[16px]"
-                    style={{ color: "var(--text-secondary)" }}
-                  >
-                    Gunakan file .xlsx / .xls dengan kolom wajib: Nama, NIS, Kelas.
+                  <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
+                    Format .xlsx / .xls dengan kolom wajib: Nama, NIS, Kelas.
                   </p>
                 </div>
               </div>
@@ -1853,37 +1787,33 @@ export default function MasterDataPage() {
                 disabled={busy}
                 onClick={closeImportModal}
                 aria-label="Tutup modal import"
-                className="inline-flex min-h-[52px] shrink-0 items-center justify-center gap-[8px] px-3 py-2 text-[18px] font-bold cursor-pointer transition hover:bg-[var(--bg-soft)] disabled:opacity-50"
-                style={{ color: "var(--text-secondary)" }}
+                className="rounded-lg p-1.5 cursor-pointer hover:bg-black/5 disabled:opacity-50"
+                style={{ color: "var(--text-muted)" }}
               >
-                <X className="h-[20px] w-[20px]" />
-                <span>Tutup</span>
+                <X className="h-4 w-4" />
               </button>
             </div>
 
-            <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-5 sm:p-8">
+            <div className="min-h-0 flex-1 space-y-3.5 overflow-y-auto p-5">
               <div
-                className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-dashed p-4"
+                className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-dashed p-3.5"
                 style={{
                   backgroundColor: "var(--bg-panel)",
-                  borderColor: "var(--border-input)",
+                  borderColor: "var(--border-subtle)",
                 }}
               >
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="tint-teal flex h-10 w-10 shrink-0 items-center justify-center rounded-xl">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="tint-teal flex h-9 w-9 shrink-0 items-center justify-center rounded-xl">
                     <Upload className="h-4 w-4" />
                   </div>
                   <div className="min-w-0">
                     <p
-                      className="text-[18px] font-bold break-words"
+                      className="text-xs font-bold truncate"
                       style={{ color: "var(--text-primary)" }}
                     >
                       {importFileName || "Pilih file Excel untuk pratinjau"}
                     </p>
-                    <p
-                      className="text-[16px]"
-                      style={{ color: "var(--text-secondary)" }}
-                    >
+                    <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
                       Baris error akan ditandai merah sebelum disimpan.
                     </p>
                   </div>
@@ -1909,22 +1839,22 @@ export default function MasterDataPage() {
                     type="button"
                     disabled={busy}
                     onClick={() => fileInputRef.current?.click()}
-                    className="min-h-[52px] btn-primary inline-flex items-center gap-1.5 px-4 py-2 text-[16px] disabled:opacity-50"
+                    className="btn-primary inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs disabled:opacity-50"
                   >
-                    <Upload className="h-[20px] w-[20px]" />
+                    <Upload className="h-3.5 w-3.5" />
                     Pilih File
                   </button>
                   <button
                     type="button"
                     onClick={downloadTemplate}
-                    className="inline-flex min-h-[52px] items-center gap-[8px] rounded-2xl border px-4 py-3 text-[18px] font-bold cursor-pointer"
+                    className="inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-1.5 text-xs font-semibold cursor-pointer"
                     style={{
                       backgroundColor: "var(--bg-card)",
                       borderColor: "var(--border-subtle)",
                       color: "var(--text-primary)",
                     }}
                   >
-                    <Download className="h-[20px] w-[20px]" />
+                    <Download className="h-3.5 w-3.5" />
                     Template
                   </button>
                 </div>
@@ -1933,18 +1863,18 @@ export default function MasterDataPage() {
               {importError && (
                 <div
                   role="alert"
-                  className="tint-coral flex items-start gap-2 rounded-xl px-3.5 py-2.5 text-[16px] font-semibold"
+                  className="tint-coral flex items-start gap-2 rounded-xl px-3 py-2 text-xs font-semibold"
                 >
-                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                  <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                   <span>{importError}</span>
                 </div>
               )}
 
               {preview.length > 0 && (
-                <div className="space-y-3">
-                  <div className="flex flex-wrap items-center gap-2 text-[16px] font-bold">
+                <div className="space-y-2.5">
+                  <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
                     <span
-                      className="rounded-full px-3 py-1 tabular"
+                      className="rounded-full px-2.5 py-0.5 tabular"
                       style={{
                         backgroundColor: "var(--bg-soft)",
                         color: "var(--text-primary)",
@@ -1952,87 +1882,59 @@ export default function MasterDataPage() {
                     >
                       Total: {preview.length} baris
                     </span>
-                    <span className="tint-emerald rounded-full px-3 py-1 text-[16px] tabular">
+                    <span className="tint-emerald rounded-full px-2.5 py-0.5 tabular">
                       Valid: {validCount}
                     </span>
                     {errorCount > 0 && (
-                      <span className="tint-coral rounded-full px-3 py-1 text-[16px] tabular">
+                      <span className="tint-coral rounded-full px-2.5 py-0.5 tabular">
                         Error: {errorCount} (perbaiki di file Excel)
                       </span>
                     )}
                   </div>
 
                   <div
-                    className="max-h-[400px] overflow-y-auto rounded-2xl border"
+                    className="max-h-64 overflow-x-auto overflow-y-auto rounded-xl border"
                     style={{ borderColor: "var(--border-subtle)" }}
                   >
-                    <table className="block w-full table-fixed border-collapse text-left text-[18px] lg:table">
-                      <thead className="thead-kehadiran sticky top-0 z-10 hidden text-[16px] lg:table-header-group">
+                    <table className="w-full min-w-[500px] border-collapse text-left text-xs">
+                      <thead className="thead-kehadiran sticky top-0 z-10 text-[11px] uppercase tracking-wider">
                         <tr>
-                          <th className="w-10 px-3 py-2.5 text-center font-bold">#</th>
-                          <th className="px-3 py-2.5 font-bold">Nama</th>
-                          <th className="px-3 py-2.5 font-bold">NIS</th>
-                          <th className="px-3 py-2.5 font-bold">Kelas</th>
-                          <th className="px-3 py-2.5 font-bold">Status</th>
+                          <th className="w-10 px-3 py-2 text-center font-bold">#</th>
+                          <th className="px-3 py-2 font-bold">Nama</th>
+                          <th className="px-3 py-2 font-bold">NIS</th>
+                          <th className="px-3 py-2 font-bold">Kelas</th>
+                          <th className="px-3 py-2 font-bold">Status</th>
                         </tr>
                       </thead>
-                      <tbody
-                        className="grid gap-3 p-3 lg:table-row-group lg:divide-y lg:p-0"
-                        style={{ borderColor: "var(--divider)" }}
-                      >
+                      <tbody className="divide-y" style={{ borderColor: "var(--divider)" }}>
                         {preview.map((p, i) => {
                           const hasErr = Boolean(p.salah);
                           return (
                             <tr
                               key={i}
-                              className={
-                                hasErr
-                                  ? "tint-coral grid min-h-[80px] grid-cols-1 rounded-2xl border break-words sm:grid-cols-2 lg:table-row lg:h-[80px] lg:rounded-none"
-                                  : "grid min-h-[80px] grid-cols-1 rounded-2xl border break-words odd:bg-[var(--bg-card)] even:bg-[var(--bg-soft)] sm:grid-cols-2 lg:table-row lg:h-[80px] lg:rounded-none"
-                              }
+                              className={hasErr ? "tint-coral" : ""}
                               style={hasErr ? undefined : { borderColor: "var(--divider)" }}
                             >
-                              <td className="block min-w-0 px-3 py-3 lg:table-cell text-center font-semibold tabular">
-                                <span className="mr-2 text-[16px] font-bold lg:hidden">
-                                  No:
-                                </span>
+                              <td className="px-3 py-2 text-center font-medium tabular">
                                 {i + 1}
                               </td>
-                              <td className="block min-w-0 px-3 py-3 lg:table-cell font-semibold">
-                                <span className="mb-1 block text-[16px] font-bold lg:hidden">
-                                  Nama
-                                </span>
-                                {p.nama || (
-                                  <span className="italic opacity-70">(kosong)</span>
-                                )}
+                              <td className="px-3 py-2 font-semibold">
+                                {p.nama || <span className="italic opacity-70">(kosong)</span>}
                               </td>
-                              <td className="block min-w-0 px-3 py-3 lg:table-cell tabular">
-                                <span className="mb-1 block text-[16px] font-bold lg:hidden">
-                                  NIS
-                                </span>
-                                {p.nis || (
-                                  <span className="italic opacity-70">(kosong)</span>
-                                )}
+                              <td className="px-3 py-2 tabular">
+                                {p.nis || <span className="italic opacity-70">(kosong)</span>}
                               </td>
-                              <td className="block min-w-0 px-3 py-3 lg:table-cell">
-                                <span className="mb-1 block text-[16px] font-bold lg:hidden">
-                                  Kelas
-                                </span>
-                                {p.namaKelas || (
-                                  <span className="italic opacity-70">(kosong)</span>
-                                )}
+                              <td className="px-3 py-2">
+                                {p.namaKelas || <span className="italic opacity-70">(kosong)</span>}
                               </td>
-                              <td className="block min-w-0 px-3 py-3 lg:table-cell">
-                                <span className="mb-1 block text-[16px] font-bold lg:hidden">
-                                  Status
-                                </span>
+                              <td className="px-3 py-2">
                                 {hasErr ? (
                                   <span className="inline-flex items-center gap-1 font-bold">
                                     <AlertCircle className="h-3.5 w-3.5 shrink-0" />
                                     {p.salah}
                                   </span>
                                 ) : (
-                                  <span className="tint-emerald inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[16px] font-bold">
+                                  <span className="tint-emerald inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold">
                                     <CheckCircle2 className="h-3 w-3" /> Valid
                                   </span>
                                 )}
@@ -2048,7 +1950,7 @@ export default function MasterDataPage() {
             </div>
 
             <div
-              className="flex flex-wrap items-center justify-end gap-2.5 px-5 sm:px-6 py-4 border-t shrink-0"
+              className="flex shrink-0 items-center justify-end gap-2 border-t px-5 py-3"
               style={{
                 borderColor: "var(--divider)",
                 backgroundColor: "var(--bg-panel)",
@@ -2058,24 +1960,22 @@ export default function MasterDataPage() {
                 type="button"
                 disabled={busy}
                 onClick={closeImportModal}
-                className="inline-flex min-h-[52px] items-center justify-center gap-[8px] border px-5 py-3 text-[18px] font-bold cursor-pointer disabled:opacity-50"
+                className="rounded-xl border px-4 py-1.5 text-xs font-semibold cursor-pointer disabled:opacity-50"
                 style={{
                   backgroundColor: "var(--bg-card)",
                   borderColor: "var(--border-subtle)",
-                  color: "var(--text-primary)",
+                  color: "var(--text-secondary)",
                 }}
               >
-                <X className="h-[20px] w-[20px]" />
                 Batal
               </button>
               <button
                 type="button"
                 disabled={busy || preview.length === 0 || errorCount > 0}
                 onClick={saveImport}
-                className="min-h-[52px] btn-primary inline-flex items-center gap-1.5 px-5 py-2 text-[16px] disabled:cursor-not-allowed disabled:opacity-50"
+                className="btn-primary inline-flex items-center gap-1.5 rounded-xl px-4 py-1.5 text-xs disabled:cursor-not-allowed disabled:opacity-50"
               >
-                {busy && <Loader2 className="h-[20px] w-[20px] animate-spin" />}
-                {!busy && <CheckCircle2 className="h-[20px] w-[20px]" />}
+                {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                 Simpan {preview.length > 0 ? `${preview.length} Siswa` : "Import"}
               </button>
             </div>
@@ -2083,112 +1983,83 @@ export default function MasterDataPage() {
         </div>
       )}
 
-      {/* Modal Konfirmasi */}
+      {/* Modal Konfirmasi (gaya selaras kelola-ujian/page.tsx & ExamModals.tsx) */}
       {confirmState && (
         <div
-          className="md-backdrop-enter fixed inset-0 z-[110] flex items-center justify-center bg-black/60 p-4 backdrop-blur-[2px]"
+          className="md-backdrop-enter fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="md-confirm-modal-title"
           onClick={() => !busy && setConfirmState(null)}
         >
           <div
-            className="md-modal-enter max-h-[90dvh] w-full max-w-xl overflow-y-auto rounded-3xl border shadow-2xl"
+            className="md-modal-enter w-full max-w-md rounded-2xl border p-5 shadow-2xl"
             style={{
               backgroundColor: "var(--bg-card)",
               borderColor: "var(--border-subtle)",
             }}
             onClick={(e) => e.stopPropagation()}
           >
-            <div
-              className="h-1.5 w-full"
-              style={{
-                backgroundColor:
-                  confirmState.tone === "danger"
-                    ? "#D05151"
-                    : confirmState.tone === "warning"
-                      ? "#DDA458"
-                      : "#81B4B5",
-              }}
-            />
-
-            <div className="p-5 sm:p-8">
-              <div className="flex flex-wrap items-start justify-between gap-4">
-                <div
-                  className={`${
-                    confirmState.tone === "danger"
-                      ? "tint-coral"
-                      : confirmState.tone === "warning"
-                        ? "tint-amber"
-                        : "tint-teal"
-                  } flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl`}
-                >
-                  <AlertCircle className="h-5 w-5" />
-                </div>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => setConfirmState(null)}
-                  aria-label="Tutup dialog"
-                  className="inline-flex min-h-[52px] shrink-0 items-center justify-center gap-[8px] px-3 py-2 text-[18px] font-bold cursor-pointer transition hover:bg-[var(--bg-soft)] disabled:opacity-50"
-                  style={{ color: "var(--text-secondary)" }}
-                >
-                  <X className="h-[20px] w-[20px]" />
-                  <span>Tutup</span>
-                </button>
-              </div>
-
+            <div className="mb-2 flex items-start justify-between gap-3">
               <h3
                 id="md-confirm-modal-title"
-                className="mt-4 text-[24px] font-extrabold"
-                style={{ color: "var(--text-primary)" }}
+                className="text-sm font-bold"
+                style={{
+                  color:
+                    confirmState.tone === "danger"
+                      ? "#D05151"
+                      : "var(--text-primary)",
+                }}
               >
                 {confirmState.title}
               </h3>
-              <p
-                className="mt-1.5 text-[16px] leading-relaxed"
-                style={{ color: "var(--text-secondary)" }}
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setConfirmState(null)}
+                aria-label="Tutup dialog"
+                className="rounded-lg p-1 cursor-pointer hover:bg-black/5 disabled:opacity-50"
+                style={{ color: "var(--text-muted)" }}
               >
-                {confirmState.message}
-              </p>
+                <X className="h-4 w-4" />
+              </button>
+            </div>
 
-              <div className="mt-6 flex flex-wrap items-center justify-end gap-3">
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => setConfirmState(null)}
-                  className="inline-flex min-h-[52px] items-center justify-center gap-[8px] border px-5 py-3 text-[18px] font-bold cursor-pointer disabled:opacity-50"
-                  style={{
-                    backgroundColor: "var(--bg-soft)",
-                    borderColor: "var(--border-subtle)",
-                    color: "var(--text-primary)",
-                  }}
-                >
-                  <X className="h-[20px] w-[20px]" />
-                  Batal
-                </button>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={executeConfirm}
-                  className={
-                    confirmState.tone === "danger"
-                      ? "min-h-[52px] btn-coral inline-flex items-center gap-1.5 px-4 py-2 text-[16px] disabled:opacity-50"
-                      : confirmState.tone === "warning"
-                        ? "min-h-[52px] tint-amber inline-flex items-center gap-[8px] rounded-2xl px-5 py-3 text-[18px] font-bold cursor-pointer hover:opacity-90 disabled:opacity-50"
-                        : "min-h-[52px] btn-primary inline-flex items-center gap-1.5 px-4 py-2 text-[16px] disabled:opacity-50"
-                  }
-                >
-                  {busy && <Loader2 className="h-[20px] w-[20px] animate-spin" />}
-                  {!busy &&
-                    (confirmState.tone === "danger" ? (
-                      <Trash2 className="h-[20px] w-[20px]" />
-                    ) : (
-                      <CheckCircle2 className="h-[20px] w-[20px]" />
-                    ))}
-                  {confirmState.confirmLabel}
-                </button>
-              </div>
+            <p
+              className="mb-5 text-xs leading-relaxed"
+              style={{ color: "var(--text-secondary)" }}
+            >
+              {confirmState.message}
+            </p>
+
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setConfirmState(null)}
+                className="rounded-xl border px-4 py-1.5 text-xs font-semibold cursor-pointer disabled:opacity-50"
+                style={{
+                  borderColor: "var(--border-subtle)",
+                  color: "var(--text-secondary)",
+                }}
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={executeConfirm}
+                className={
+                  confirmState.tone === "danger"
+                    ? "btn-coral inline-flex items-center gap-1.5 rounded-xl px-4 py-1.5 text-xs disabled:opacity-50"
+                    : confirmState.tone === "warning"
+                      ? "tint-amber inline-flex items-center gap-1.5 rounded-xl border border-transparent px-4 py-1.5 text-xs font-bold cursor-pointer hover:opacity-85 disabled:opacity-50"
+                      : "btn-primary inline-flex items-center gap-1.5 rounded-xl px-4 py-1.5 text-xs disabled:opacity-50"
+                }
+              >
+                {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                {confirmState.confirmLabel}
+              </button>
             </div>
           </div>
         </div>
