@@ -1591,3 +1591,88 @@ export async function exportRoomListPerClassDocx(
   const blob = await Packer.toBlob(doc);
   downloadBlob(blob, `Ruangan-Selama-Ujian-${bundle.exam.name.replace(/\s+/g, "-")}.docx`);
 }
+
+/**
+ * F-044: Unduh PDF Kisi-kisi satu halaman berisi identitas sekolah (logo, nama, tahun pelajaran),
+ * ujian, mapel, kelas, nama guru, dan tabel kisi-kisi (tanpa soal, kunci, dan nomor soal).
+ */
+export async function exportKisiKisiPdf(params: {
+  school: SchoolSettings;
+  examName: string;
+  subjectName: string;
+  classNames: string[];
+  teacherName: string;
+  rows: { nomor: number; materi: string; indikator: string; jumlahSoal: number }[];
+}) {
+  const { school, examName, subjectName, classNames, teacherName, rows } = params;
+  const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+
+  let y = await addSchoolHeaderPdf(
+    doc,
+    school,
+    `KISI-KISI PENULISAN SOAL — ${examName.toUpperCase()}`,
+    `TAHUN PELAJARAN ${school.academic_year || "-"}`
+  );
+
+  const metaLines: [string, string][] = [
+    ["Nama Ujian", examName],
+    ["Mata Pelajaran", subjectName],
+    ["Kelas Peserta", classNames.length > 0 ? classNames.join(", ") : "-"],
+    ["Guru Pengampu", teacherName],
+  ];
+
+  doc.setFontSize(9.5);
+  for (const [label, val] of metaLines) {
+    doc.setFont("helvetica", "bold");
+    doc.setTextColor(30, 67, 88);
+    doc.text(label, 14, y);
+    doc.text(":", 48, y);
+    doc.setFont("helvetica", "normal");
+    doc.setTextColor(17, 40, 64);
+    const wrapped = doc.splitTextToSize(val, 142);
+    doc.text(wrapped, 52, y);
+    y += Math.max(1, wrapped.length) * 4.8;
+  }
+
+  y += 2;
+  const totalSoal = rows.reduce((sum, r) => sum + r.jumlahSoal, 0);
+
+  autoTable(doc, {
+    startY: y,
+    head: [["No", "Materi", "Indikator", "Jumlah Soal"]],
+    body: [
+      ...rows.map((r) => [String(r.nomor), r.materi, r.indikator, String(r.jumlahSoal)]),
+      ["", "Total Keseluruhan Soal", "", String(totalSoal)],
+    ],
+    theme: "grid",
+    headStyles: {
+      fillColor: [17, 40, 64],
+      textColor: [255, 255, 255],
+      fontStyle: "bold",
+      halign: "center",
+    },
+    columnStyles: {
+      0: { cellWidth: 12, halign: "center" },
+      1: { cellWidth: 50 },
+      2: { cellWidth: 96 },
+      3: { cellWidth: 24, halign: "center", fontStyle: "bold" },
+    },
+    styles: {
+      fontSize: 8.8,
+      cellPadding: 2.5,
+      valign: "middle",
+      textColor: [17, 40, 64],
+    },
+    didParseCell: (data) => {
+      if (data.row.index === rows.length && data.section === "body") {
+        data.cell.styles.fillColor = [225, 245, 245];
+        data.cell.styles.fontStyle = "bold";
+      }
+    },
+    margin: { left: 14, right: 14 },
+  });
+
+  const safeExam = examName.replace(/\s+/g, "-");
+  const safeSubj = subjectName.replace(/\s+/g, "-");
+  doc.save(`Kisi-kisi-${safeSubj}-${safeExam}.pdf`);
+}
