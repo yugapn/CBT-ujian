@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
 import '../../../core/exam_runtime.dart';
 import '../../../theme/app_colors.dart';
 import '../../../widgets/organic_backdrop.dart';
@@ -16,9 +18,9 @@ enum QrScanMode {
   proctorSubmit, // F-068
 }
 
-/// Layar pemindai QR reusable (`F-057`, `F-058`, `F-068`, `F-070`, `F-080`).
-/// Kamera native (`mobile_scanner`) akan dipasang pada tahap uji perangkat;
-/// simulasi input token disediakan agar alur validasi server bisa diuji langsung.
+/// Layar pemindai QR/barcode reusable (`F-057`, `F-058`, `F-068`, `F-070`, `F-080`).
+/// Menggunakan kamera asli (`mobile_scanner`) di Android/iOS serta tetap menyediakan
+/// input token manual untuk uji coba di browser/desktop tanpa kamera.
 class ExamQrScanScreen extends StatefulWidget {
   const ExamQrScanScreen({
     super.key,
@@ -37,11 +39,67 @@ class ExamQrScanScreen extends StatefulWidget {
 
 class _ExamQrScanScreenState extends State<ExamQrScanScreen> {
   final _tokenCtrl = TextEditingController();
+  MobileScannerController? _scannerCtrl;
   bool _loading = false;
+  bool _handlingScan = false;
+  bool _cameraActive = false;
   String? _errorMessage;
+  String? _lastScannedCode;
+
+  bool get _supportsNativeCamera =>
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS);
+
+  Color get _modeAccent {
+    switch (widget.mode) {
+      case QrScanMode.examCard:
+        return const Color(0xFF6ED3D6); // Teal untuk Kartu Ujian
+      case QrScanMode.proctorCheckIn:
+        return const Color(0xFFFFD166); // Amber untuk QR Pengawas
+      case QrScanMode.proctorSubmit:
+        return const Color(0xFF5CE0A0); // Mint untuk Serah Jawaban
+    }
+  }
+
+  String get _modeBadge {
+    switch (widget.mode) {
+      case QrScanMode.examCard:
+        return 'LANGKAH 1 • KARTU UJIAN';
+      case QrScanMode.proctorCheckIn:
+        return 'LANGKAH 2 • QR PENGAWAS';
+      case QrScanMode.proctorSubmit:
+        return 'SELESAI • SERAH JAWABAN';
+    }
+  }
+
+  IconData get _modeIcon {
+    switch (widget.mode) {
+      case QrScanMode.examCard:
+        return Icons.badge_rounded;
+      case QrScanMode.proctorCheckIn:
+        return Icons.qr_code_2_rounded;
+      case QrScanMode.proctorSubmit:
+        return Icons.verified_rounded;
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    if (_supportsNativeCamera) {
+      _cameraActive = true;
+      _scannerCtrl = MobileScannerController(
+        facing: CameraFacing.back,
+        detectionSpeed: DetectionSpeed.normal,
+        torchEnabled: false,
+      );
+    }
+  }
 
   @override
   void dispose() {
+    _scannerCtrl?.dispose();
     _tokenCtrl.dispose();
     super.dispose();
   }
@@ -68,7 +126,26 @@ class _ExamQrScanScreenState extends State<ExamQrScanScreen> {
     }
   }
 
-  Future<void> _processToken(String token) async {
+  Future<void> _onBarcodeDetect(BarcodeCapture capture) async {
+    if (_loading || _handlingScan) return;
+    String? raw;
+    for (final b in capture.barcodes) {
+      final v = b.rawValue?.trim();
+      if (v != null && v.isNotEmpty) {
+        raw = v;
+        break;
+      }
+    }
+    if (raw == null) return;
+    // Hindari spam kode yang sama persis ketika sedang menampilkan error.
+    if (raw == _lastScannedCode && _errorMessage != null) return;
+
+    _handlingScan = true;
+    _lastScannedCode = raw;
+    await _processToken(raw, fromCamera: true);
+  }
+
+  Future<void> _processToken(String token, {bool fromCamera = false}) async {
     setState(() {
       _loading = true;
       _errorMessage = null;
@@ -87,6 +164,11 @@ class _ExamQrScanScreenState extends State<ExamQrScanScreen> {
     if (!result.ok) {
       HapticFeedback.heavyImpact();
       setState(() => _errorMessage = result.message);
+      if (fromCamera) {
+        Future<void>.delayed(const Duration(milliseconds: 1200), () {
+          if (mounted) _handlingScan = false;
+        });
+      }
       return;
     }
 
@@ -94,9 +176,387 @@ class _ExamQrScanScreenState extends State<ExamQrScanScreen> {
     Navigator.of(context).pop<QrValidationResult>(result);
   }
 
+  Widget _buildCameraError(BuildContext context, MobileScannerException error) {
+    final isDenied =
+        error.errorCode == MobileScannerErrorCode.permissionDenied;
+    final msg = isDenied
+        ? 'Izin kamera ditolak. Aktifkan izin kamera di Pengaturan HP untuk memindai QR.'
+        : 'Kamera tidak dapat dibuka (${error.errorCode.name}).';
+
+    return ColoredBox(
+      color: const Color(0xFF0A1D2E),
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 24),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Icon(
+                Icons.no_photography_rounded,
+                size: 52,
+                color: AppColors.coralSoft,
+              ),
+              const SizedBox(height: 12),
+              Text(
+                msg,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 13,
+                  height: 1.4,
+                  color: AppColors.pureWhite,
+                ),
+              ),
+              const SizedBox(height: 14),
+              OutlinedButton.icon(
+                onPressed: () {
+                  setState(() {
+                    _errorMessage = null;
+                    _lastScannedCode = null;
+                    _handlingScan = false;
+                  });
+                  _scannerCtrl?.start();
+                },
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.pastelTurquoise,
+                  side: const BorderSide(color: AppColors.pastelTurquoise),
+                ),
+                icon: const Icon(Icons.refresh_rounded, size: 18),
+                label: const Text('Coba Lagi'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildModeBanner() {
+    final accent = _modeAccent;
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: accent.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: accent.withValues(alpha: 0.55), width: 1.4),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: accent.withValues(alpha: 0.22),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Icon(_modeIcon, color: accent, size: 22),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  _modeBadge,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.6,
+                    color: accent,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  _subtitle,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    height: 1.3,
+                    color: AppColors.pureWhite,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildViewfinder() {
+    final accent = _modeAccent;
+    final borderColor =
+        _errorMessage != null ? AppColors.coralRed : accent.withValues(alpha: 0.85);
+
+    if (!_cameraActive || _scannerCtrl == null) {
+      return Container(
+        width: double.infinity,
+        height: 250,
+        decoration: BoxDecoration(
+          color: const Color(0xFF0A1D2E),
+          borderRadius: BorderRadius.circular(26),
+          border: Border.all(color: borderColor, width: 2),
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              _modeIcon,
+              size: 86,
+              color: _errorMessage != null ? AppColors.coralSoft : accent,
+            ),
+            const SizedBox(height: 12),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24),
+              child: Text(
+                'Kamera native aktif di HP Android/iOS.\n$_subtitle',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 13,
+                  height: 1.4,
+                  color: accent.withValues(alpha: 0.9),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Container(
+      width: double.infinity,
+      height: 330,
+      decoration: BoxDecoration(
+        color: const Color(0xFF0A1D2E),
+        borderRadius: BorderRadius.circular(26),
+        border: Border.all(color: borderColor, width: 2.5),
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(24),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            MobileScanner(
+              controller: _scannerCtrl,
+              onDetect: _onBarcodeDetect,
+              errorBuilder: _buildCameraError,
+            ),
+            // Bingkai panduan pindai di tengah (berbeda warna sesuai jenis QR)
+            Center(
+              child: Container(
+                width: 196,
+                height: 196,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                    color: _errorMessage != null ? AppColors.coralRed : accent,
+                    width: 2.8,
+                  ),
+                ),
+              ),
+            ),
+            if (_loading)
+              ColoredBox(
+                color: const Color(0x88000000),
+                child: Center(
+                  child: CircularProgressIndicator(color: accent),
+                ),
+              ),
+            // Label pil ringkas di bagian bawah viewfinder
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 14,
+              child: Center(
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                  decoration: BoxDecoration(
+                    color: const Color(0xCC0A1D2E),
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(color: accent.withValues(alpha: 0.5)),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(_modeIcon, size: 15, color: accent),
+                      const SizedBox(width: 6),
+                      Text(
+                        widget.mode == QrScanMode.examCard
+                            ? 'Arahkan ke Kartu Ujian'
+                            : (widget.mode == QrScanMode.proctorCheckIn
+                                ? 'Arahkan ke QR Pengawas'
+                                : 'Arahkan ke QR Serah Jawaban'),
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.pureWhite,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _openManualSheet(BuildContext context, Widget manualPanel) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.pureWhite,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetCtx) {
+        return Padding(
+          padding: EdgeInsets.only(
+            bottom: MediaQuery.of(sheetCtx).viewInsets.bottom + 12,
+          ),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const SizedBox(height: 10),
+                Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: AppColors.borderLight,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
+                manualPanel,
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final isCard = widget.mode == QrScanMode.examCard;
+
+    final manualPanel = Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: AppColors.pureWhite,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            _cameraActive ? 'Input Token Manual / Uji' : 'Uji Validasi QR (Mock)',
+            style: const TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w800,
+              color: AppColors.darkNavy,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            _cameraActive
+                ? 'Gunakan bila QR rusak/sulit dipindai atau untuk menguji respon server.'
+                : 'Tekan salah satu skenario di bawah untuk menguji respon server.',
+            style: const TextStyle(
+              fontSize: 12,
+              color: AppColors.textSecondary,
+            ),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _tokenCtrl,
+            decoration: InputDecoration(
+              hintText: isCard ? 'CARD-VALID' : 'QR-VALID',
+            ),
+          ),
+          const SizedBox(height: 10),
+          ElevatedButton(
+            onPressed: _loading
+                ? null
+                : () {
+                    if (_cameraActive && Navigator.of(context).canPop()) {
+                      Navigator.of(context).pop();
+                    }
+                    _processToken(
+                      _tokenCtrl.text.trim().isEmpty
+                          ? (isCard ? 'CARD-VALID' : 'QR-VALID')
+                          : _tokenCtrl.text.trim(),
+                    );
+                  },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.darkNavy,
+            ),
+            child: _loading
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: AppColors.pureWhite,
+                    ),
+                  )
+                : const Text('Validasi QR'),
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: isCard
+                ? [
+                    _SimChip(
+                      label: 'Kartu Valid',
+                      onTap: () {
+                        if (_cameraActive) Navigator.of(context).pop();
+                        _processToken('CARD-VALID');
+                      },
+                    ),
+                    _SimChip(
+                      label: 'Kartu Teman',
+                      isError: true,
+                      onTap: () {
+                        if (_cameraActive) Navigator.of(context).pop();
+                        _processToken('CARD-OTHER');
+                      },
+                    ),
+                  ]
+                : [
+                    _SimChip(
+                      label: 'QR Valid',
+                      onTap: () {
+                        if (_cameraActive) Navigator.of(context).pop();
+                        _processToken('QR-VALID');
+                      },
+                    ),
+                    _SimChip(
+                      label: 'Bukan Ruanganmu',
+                      isError: true,
+                      onTap: () {
+                        if (_cameraActive) Navigator.of(context).pop();
+                        _processToken('QR-WRONG-ROOM');
+                      },
+                    ),
+                    _SimChip(
+                      label: 'QR Kedaluwarsa',
+                      isError: true,
+                      onTap: () {
+                        if (_cameraActive) Navigator.of(context).pop();
+                        _processToken('QR-EXPIRED');
+                      },
+                    ),
+                  ],
+          ),
+        ],
+      ),
+    );
 
     return Scaffold(
       backgroundColor: AppColors.darkNavy,
@@ -108,53 +568,38 @@ class _ExamQrScanScreenState extends State<ExamQrScanScreen> {
           style: const TextStyle(color: AppColors.pureWhite),
         ),
         iconTheme: const IconThemeData(color: AppColors.pureWhite),
+        actions: _cameraActive && _scannerCtrl != null
+            ? [
+                ValueListenableBuilder<MobileScannerState>(
+                  valueListenable: _scannerCtrl!,
+                  builder: (context, state, _) {
+                    final torchOn = state.torchState == TorchState.on;
+                    return IconButton(
+                      tooltip: torchOn ? 'Matikan flash' : 'Nyalakan flash',
+                      onPressed: state.isInitialized
+                          ? () => _scannerCtrl!.toggleTorch()
+                          : null,
+                      icon: Icon(
+                        torchOn
+                            ? Icons.flash_on_rounded
+                            : Icons.flash_off_rounded,
+                        color: torchOn
+                            ? const Color(0xFFFFD166)
+                            : AppColors.pureWhite,
+                      ),
+                    );
+                  },
+                ),
+              ]
+            : null,
       ),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
           child: Column(
             children: [
-              // Frame viewfinder kamera
-              Container(
-                width: double.infinity,
-                height: 250,
-                decoration: BoxDecoration(
-                  color: const Color(0xFF0A1D2E),
-                  borderRadius: BorderRadius.circular(26),
-                  border: Border.all(
-                    color: _errorMessage != null
-                        ? AppColors.coralRed
-                        : AppColors.pastelTurquoise.withValues(alpha: 0.5),
-                    width: 2,
-                  ),
-                ),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(
-                      Icons.qr_code_scanner_rounded,
-                      size: 86,
-                      color: _errorMessage != null
-                          ? AppColors.coralSoft
-                          : AppColors.pastelTurquoise,
-                    ),
-                    const SizedBox(height: 12),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 24),
-                      child: Text(
-                        _subtitle,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 13,
-                          height: 1.4,
-                          color: AppColors.pastelTurquoise
-                              .withValues(alpha: 0.9),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+              _buildModeBanner(),
+              _buildViewfinder(),
               if (_errorMessage != null) ...[
                 const SizedBox(height: 14),
                 Container(
@@ -182,105 +627,57 @@ class _ExamQrScanScreenState extends State<ExamQrScanScreen> {
                           ),
                         ),
                       ),
+                      if (_cameraActive)
+                        TextButton(
+                          onPressed: () {
+                            setState(() {
+                              _errorMessage = null;
+                              _lastScannedCode = null;
+                              _handlingScan = false;
+                            });
+                          },
+                          child: const Text(
+                            'Scan Ulang',
+                            style: TextStyle(
+                              color: AppColors.pastelTurquoise,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
                     ],
                   ),
                 ),
               ],
               const SizedBox(height: 20),
-
-              // Input token manual / uji alur sebelum mobile_scanner aktif
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(18),
-                decoration: BoxDecoration(
-                  color: AppColors.pureWhite,
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Uji Validasi QR (Mock)',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.darkNavy,
-                      ),
+              if (_cameraActive)
+                OutlinedButton.icon(
+                  onPressed: () => _openManualSheet(context, manualPanel),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.pureWhite,
+                    backgroundColor: AppColors.pureWhite.withValues(alpha: 0.08),
+                    minimumSize: const Size(double.infinity, 50),
+                    side: BorderSide(
+                      color: AppColors.pastelTurquoise.withValues(alpha: 0.35),
                     ),
-                    const SizedBox(height: 6),
-                    const Text(
-                      'Tekan salah satu skenario di bawah untuk menguji respon server.',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: AppColors.textSecondary,
-                      ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
                     ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: _tokenCtrl,
-                      decoration: InputDecoration(
-                        hintText: isCard ? 'CARD-VALID' : 'QR-VALID',
-                      ),
+                  ),
+                  icon: const Icon(
+                    Icons.keyboard_rounded,
+                    color: AppColors.pastelTurquoise,
+                    size: 20,
+                  ),
+                  label: const Text(
+                    'Input manual / uji skenario',
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
                     ),
-                    const SizedBox(height: 10),
-                    ElevatedButton(
-                      onPressed: _loading
-                          ? null
-                          : () => _processToken(
-                                _tokenCtrl.text.trim().isEmpty
-                                    ? (isCard ? 'CARD-VALID' : 'QR-VALID')
-                                    : _tokenCtrl.text,
-                              ),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.darkNavy,
-                      ),
-                      child: _loading
-                          ? const SizedBox(
-                              width: 20,
-                              height: 20,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: AppColors.pureWhite,
-                              ),
-                            )
-                          : const Text('Validasi QR'),
-                    ),
-                    const SizedBox(height: 10),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: isCard
-                          ? [
-                              _SimChip(
-                                label: 'Kartu Valid',
-                                onTap: () => _processToken('CARD-VALID'),
-                              ),
-                              _SimChip(
-                                label: 'Kartu Teman',
-                                isError: true,
-                                onTap: () => _processToken('CARD-OTHER'),
-                              ),
-                            ]
-                          : [
-                              _SimChip(
-                                label: 'QR Valid',
-                                onTap: () => _processToken('QR-VALID'),
-                              ),
-                              _SimChip(
-                                label: 'Bukan Ruanganmu',
-                                isError: true,
-                                onTap: () => _processToken('QR-WRONG-ROOM'),
-                              ),
-                              _SimChip(
-                                label: 'QR Kedaluwarsa',
-                                isError: true,
-                                onTap: () => _processToken('QR-EXPIRED'),
-                              ),
-                            ],
-                    ),
-                  ],
-                ),
-              ),
+                  ),
+                )
+              else
+                manualPanel,
             ],
           ),
         ),
@@ -885,8 +1282,15 @@ class _ExamSessionScreenState extends State<ExamSessionScreen>
   Duration _remaining = Duration.zero;
   int _violationCount = 0;
   bool _lockLostOverlay = false;
+  Timer? _pinningWatchTimer;
+  bool _awaitingPinning = false;
+  bool _isPinningPromptTransition = false;
+  DateTime? _lastPinningPromptAt;
   DateTime? _leftAppAt;
   double _questionZoom = AppSettings.instance.largeExamText ? 1.2 : 1.0;
+
+  bool get _isAndroidNative =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
   void _changeZoom(double delta) {
     setState(() {
@@ -981,12 +1385,66 @@ class _ExamSessionScreenState extends State<ExamSessionScreen>
     WidgetsBinding.instance.removeObserver(this);
     _countdownTimer?.cancel();
     _heartbeatTimer?.cancel();
+    _pinningWatchTimer?.cancel();
     ExamSecurityService.instance.stopViolationAlarm();
     super.dispose();
   }
 
-  Future<void> _activateProtection() async {
+  void _startPinningWatch() {
+    if (!_isAndroidNative) return;
+    _pinningWatchTimer?.cancel();
+    _pinningWatchTimer =
+        Timer.periodic(const Duration(milliseconds: 500), (timer) async {
+      if (!mounted || !_awaitingPinning) {
+        timer.cancel();
+        return;
+      }
+      final isPinned = await ExamSecurityService.instance.isInLockTaskMode();
+      if (isPinned && mounted) {
+        timer.cancel();
+        setState(() {
+          _awaitingPinning = false;
+          _isPinningPromptTransition = false;
+        });
+      }
+    });
+  }
+
+  Future<void> _activateProtection({bool promptPinning = true}) async {
     await ExamSecurityService.instance.enableExamProtection();
+    if (!_isAndroidNative) {
+      if (mounted) setState(() => _awaitingPinning = false);
+      return;
+    }
+
+    final isPinned = await ExamSecurityService.instance.isInLockTaskMode();
+    if (!mounted) return;
+    if (isPinned) {
+      _pinningWatchTimer?.cancel();
+      setState(() {
+        _awaitingPinning = false;
+        _isPinningPromptTransition = false;
+      });
+      return;
+    }
+
+    setState(() => _awaitingPinning = true);
+    _startPinningWatch();
+    if (promptPinning) {
+      await _promptScreenPinning();
+    }
+  }
+
+  Future<void> _promptScreenPinning() async {
+    if (!_isAndroidNative) return;
+    final now = DateTime.now();
+    // Hindari spam dialog sistem berturut-turut dalam rentang sangat pendek.
+    if (_lastPinningPromptAt != null &&
+        now.difference(_lastPinningPromptAt!).inMilliseconds < 1500) {
+      return;
+    }
+    _lastPinningPromptAt = now;
+    _isPinningPromptTransition = true;
     await ExamSecurityService.instance.startScreenPinning();
   }
 
@@ -995,11 +1453,41 @@ class _ExamSessionScreenState extends State<ExamSessionScreen>
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.inactive) {
       _leftAppAt ??= DateTime.now();
-    } else if (state == AppLifecycleState.resumed && _leftAppAt != null) {
-      final durationMs = DateTime.now().difference(_leftAppAt!).inMilliseconds;
+    } else if (state == AppLifecycleState.resumed) {
+      final leftAt = _leftAppAt;
       _leftAppAt = null;
+      _handleAppResumed(leftAt);
+    }
+  }
+
+  Future<void> _handleAppResumed(DateTime? leftAt) async {
+    // Jika masih dalam tahap wajib menyalakan Screen Pinning ("Mengerti" vs "Lain kali")
+    if (_awaitingPinning || _isPinningPromptTransition) {
+      final isPinned = await ExamSecurityService.instance.isInLockTaskMode();
+      if (!mounted) return;
+      if (isPinned) {
+        setState(() {
+          _awaitingPinning = false;
+          _isPinningPromptTransition = false;
+        });
+      } else {
+        setState(() => _awaitingPinning = true);
+        // Jika siswa menekan "Lain kali", tunggu sebentar lalu munculkan kembali dialog pinning
+        await Future<void>.delayed(const Duration(milliseconds: 600));
+        if (!mounted || !_awaitingPinning) return;
+        final stillUnpinned =
+            !(await ExamSecurityService.instance.isInLockTaskMode());
+        if (stillUnpinned && mounted) {
+          await _promptScreenPinning();
+        }
+      }
+      return;
+    }
+
+    if (leftAt != null) {
+      final durationMs = DateTime.now().difference(leftAt).inMilliseconds;
       if (durationMs > 800) {
-        _classifyAndRecordViolation(durationMs);
+        await _classifyAndRecordViolation(durationMs);
       }
     }
   }
@@ -1889,6 +2377,74 @@ class _ExamSessionScreenState extends State<ExamSessionScreen>
               ),
             ),
 
+            // Wajib Screen Pinning: siswa tidak dapat melihat/mengerjakan soal sebelum menekan "Mengerti"
+            if (_awaitingPinning && !_lockLostOverlay)
+              Positioned.fill(
+                child: Container(
+                  color: AppColors.darkNavy,
+                  padding: const EdgeInsets.all(28),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Container(
+                        width: 78,
+                        height: 78,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFFD166).withValues(alpha: 0.16),
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: const Color(0xFFFFD166),
+                            width: 2,
+                          ),
+                        ),
+                        child: const Icon(
+                          Icons.lock_rounded,
+                          color: Color(0xFFFFD166),
+                          size: 40,
+                        ),
+                      ),
+                      const SizedBox(height: 18),
+                      const Text(
+                        'Kunci Layar Wajib Diaktifkan',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 21,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.pureWhite,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      const Text(
+                        'Pada dialog Screen Pinning yang muncul, tekan "Mengerti" (bukan "Lain kali").\n\nSoal ujian disembunyikan dan tidak dapat dikerjakan sampai layar benar-benar terkunci.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          height: 1.5,
+                          color: AppColors.pastelTurquoise,
+                        ),
+                      ),
+                      const SizedBox(height: 26),
+                      ElevatedButton.icon(
+                        onPressed: () async {
+                          _lastPinningPromptAt = null;
+                          await _activateProtection(promptPinning: true);
+                        },
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFFFFD166),
+                          foregroundColor: AppColors.darkNavy,
+                          minimumSize: const Size(double.infinity, 50),
+                        ),
+                        icon: const Icon(Icons.push_pin_rounded),
+                        label: const Text(
+                          'Sematkan Layar Sekarang',
+                          style: TextStyle(fontWeight: FontWeight.w800),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+
             // F-078: Sembunyikan soal sampai kunci layar aktif kembali
             if (_lockLostOverlay)
               Positioned.fill(
@@ -1928,9 +2484,17 @@ class _ExamSessionScreenState extends State<ExamSessionScreen>
                         onPressed: () async {
                           await ExamSecurityService.instance
                               .stopViolationAlarm();
-                          await _activateProtection();
+                          _lastPinningPromptAt = null;
+                          await _activateProtection(promptPinning: true);
+                          if (!mounted) return;
+                          final isPinned = !_isAndroidNative ||
+                              await ExamSecurityService.instance
+                                  .isInLockTaskMode();
                           if (mounted) {
-                            setState(() => _lockLostOverlay = false);
+                            setState(() {
+                              _lockLostOverlay = false;
+                              _awaitingPinning = !isPinned;
+                            });
                           }
                         },
                         style: ElevatedButton.styleFrom(
