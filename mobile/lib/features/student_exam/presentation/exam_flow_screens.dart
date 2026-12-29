@@ -6,6 +6,7 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 import '../../../core/exam_runtime.dart';
 import '../../../theme/app_colors.dart';
 import '../../../widgets/organic_backdrop.dart';
+import '../../exam_proctoring/face_proctor_service.dart';
 import '../../exam_security/exam_security_service.dart';
 import '../../settings/app_settings.dart';
 import '../data/exam_repository.dart';
@@ -1283,6 +1284,7 @@ class _ExamSessionScreenState extends State<ExamSessionScreen>
   int _violationCount = 0;
   bool _lockLostOverlay = false;
   Timer? _pinningWatchTimer;
+  late final FaceProctorController _faceProctor;
   bool _awaitingPinning = false;
   bool _isPinningPromptTransition = false;
   DateTime? _lastPinningPromptAt;
@@ -1363,6 +1365,8 @@ class _ExamSessionScreenState extends State<ExamSessionScreen>
     WidgetsBinding.instance.addObserver(this);
     _violationCount = widget.session.initialViolationCount;
     _remaining = _clock.remainingUntil(widget.session.endTimeServer);
+    _faceProctor = FaceProctorController();
+    _faceProctor.start();
     _activateProtection();
 
     _countdownTimer = Timer.periodic(const Duration(seconds: 1), (_) {
@@ -1386,6 +1390,7 @@ class _ExamSessionScreenState extends State<ExamSessionScreen>
     _countdownTimer?.cancel();
     _heartbeatTimer?.cancel();
     _pinningWatchTimer?.cancel();
+    _faceProctor.dispose();
     ExamSecurityService.instance.stopViolationAlarm();
     super.dispose();
   }
@@ -1452,8 +1457,10 @@ class _ExamSessionScreenState extends State<ExamSessionScreen>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.inactive) {
+      _faceProctor.pause();
       _leftAppAt ??= DateTime.now();
     } else if (state == AppLifecycleState.resumed) {
+      _faceProctor.resume();
       final leftAt = _leftAppAt;
       _leftAppAt = null;
       _handleAppResumed(leftAt);
@@ -1512,11 +1519,15 @@ class _ExamSessionScreenState extends State<ExamSessionScreen>
     HapticFeedback.heavyImpact();
     await ExamSecurityService.instance.startViolationAlarm();
 
+    // Opsi 1: Ambil 1 foto bukti lokal dari kamera depan saat pelanggaran terjadi
+    final evidencePath = await _faceProctor.captureViolationSnapshot();
+
     final payload = {
       'kind': kind,
       'subject_name': widget.session.schedule.subjectName,
       'duration_outside_ms': durationOutsideMs,
       'occurred_at': _clock.now().toIso8601String(),
+      if (evidencePath != null) 'evidence_path': evidencePath,
     };
     await ExamLocalStore.instance.queueViolation(
       attemptId: widget.session.attemptId,
@@ -2376,6 +2387,10 @@ class _ExamSessionScreenState extends State<ExamSessionScreen>
                 ],
               ),
             ),
+
+            // Opsi 3: Preview kamera depan mini (bisa digeser, mode efek jera)
+            if (!_awaitingPinning && !_lockLostOverlay)
+              FaceProctorMiniPreview(controller: _faceProctor),
 
             // Wajib Screen Pinning: siswa tidak dapat melihat/mengerjakan soal sebelum menekan "Mengerti"
             if (_awaitingPinning && !_lockLostOverlay)
