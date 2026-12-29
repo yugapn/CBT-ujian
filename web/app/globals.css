@@ -424,6 +424,27 @@ html[data-theme="dark"] .tint-coral {
   color: #f4a4a4;
 }
 
+/* Status Pantau Ujian (kontras tinggi di mode terang & gelap) */
+:root {
+  --status-belum-masuk: #475569;
+  --status-hadir: #1e4358;
+  --status-mengerjakan: #246a6d;
+  --status-terkunci: #b83737;
+  --status-terputus: #9a5d12;
+  --status-menunggu-scan: #186a62;
+  --status-selesai: #216e39;
+}
+
+html[data-theme="dark"] {
+  --status-belum-masuk: #a3b3c6;
+  --status-hadir: #8bc1e2;
+  --status-mengerjakan: #8ad1d3;
+  --status-terkunci: #f49595;
+  --status-terputus: #f5cb86;
+  --status-menunggu-scan: #80e2cd;
+  --status-selesai: #86dfa0;
+}
+
 /* Vibrant jewel-tone KPI cards (SaksiUjian palette, crisp in light & dark mode) */
 .kpi-card {
   position: relative;

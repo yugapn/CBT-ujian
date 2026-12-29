@@ -1,3 +1,5 @@
+import 'dart:io';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../../../core/exam_runtime.dart';
 import '../../../theme/app_colors.dart';
@@ -14,6 +16,10 @@ String violationKindLabel(String kind) {
       return 'Lepas Screen Pinning';
     case 'split_screen':
       return 'Split Screen';
+    case 'no_face':
+      return 'Wajah Tidak Terlihat';
+    case 'multiple_faces':
+      return 'Lebih Dari 1 Wajah';
     default:
       return 'Pelanggaran Keamanan';
   }
@@ -29,6 +35,10 @@ IconData violationKindIcon(String kind) {
       return Icons.phonelink_erase_rounded;
     case 'split_screen':
       return Icons.splitscreen_rounded;
+    case 'no_face':
+      return Icons.face_retouching_off_rounded;
+    case 'multiple_faces':
+      return Icons.groups_rounded;
     default:
       return Icons.warning_amber_rounded;
   }
@@ -160,6 +170,11 @@ class ViolationHistoryScreen extends StatelessWidget {
                         (entry['duration_outside_ms'] as num?)?.toInt() ?? 0;
                     final durSec = (durationMs / 1000).ceil();
                     final occurredAt = entry['occurred_at'] as String?;
+                    final evidencePath = entry['evidence_path'] as String?;
+                    final hasEvidence = !kIsWeb &&
+                        evidencePath != null &&
+                        evidencePath.isNotEmpty &&
+                        File(evidencePath).existsSync();
 
                     return Container(
                       padding: const EdgeInsets.all(14),
@@ -216,6 +231,87 @@ class ViolationHistoryScreen extends StatelessWidget {
                                     color: AppColors.textSecondary,
                                   ),
                                 ),
+                                if (hasEvidence) ...[
+                                  const SizedBox(height: 8),
+                                  InkWell(
+                                    borderRadius: BorderRadius.circular(8),
+                                    onTap: () => showDialog<void>(
+                                      context: context,
+                                      builder: (ctx) => Dialog(
+                                        backgroundColor: AppColors.pureWhite,
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius:
+                                              BorderRadius.circular(18),
+                                        ),
+                                        child: Padding(
+                                          padding: const EdgeInsets.all(14),
+                                          child: Column(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              const Text(
+                                                'Bukti Foto Pelanggaran',
+                                                style: TextStyle(
+                                                  fontSize: 15,
+                                                  fontWeight: FontWeight.w800,
+                                                  color: AppColors.darkNavy,
+                                                ),
+                                              ),
+                                              const SizedBox(height: 10),
+                                              ClipRRect(
+                                                borderRadius:
+                                                    BorderRadius.circular(12),
+                                                child: Image.file(
+                                                  File(evidencePath),
+                                                  fit: BoxFit.contain,
+                                                  height: 280,
+                                                ),
+                                              ),
+                                              const SizedBox(height: 10),
+                                              TextButton(
+                                                onPressed: () =>
+                                                    Navigator.of(ctx).pop(),
+                                                child: const Text('Tutup'),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 5,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: AppColors.lightAqua,
+                                        borderRadius: BorderRadius.circular(8),
+                                        border: Border.all(
+                                          color: AppColors.mutedTeal
+                                              .withValues(alpha: 0.5),
+                                        ),
+                                      ),
+                                      child: const Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(
+                                            Icons.photo_camera_rounded,
+                                            size: 14,
+                                            color: AppColors.deepBlue,
+                                          ),
+                                          SizedBox(width: 5),
+                                          Text(
+                                            'Lihat Bukti Foto',
+                                            style: TextStyle(
+                                              fontSize: 11.5,
+                                              fontWeight: FontWeight.w700,
+                                              color: AppColors.deepBlue,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ],
                             ),
                           ),

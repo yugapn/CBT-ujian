@@ -183,6 +183,18 @@ class MockStudentExamRepository implements StudentExamRepository {
         message: 'Kartu tidak valid atau sudah diganti admin',
       );
     }
+    if (token.startsWith('QR-')) {
+      return const QrValidationResult(
+        ok: false,
+        message: 'Ini QR Pengawas, silakan scan QR Kartu Ujian milikmu',
+      );
+    }
+    if (token != 'CARD-VALID') {
+      return const QrValidationResult(
+        ok: false,
+        message: 'QR Kartu Ujian tidak dikenali',
+      );
+    }
     return const QrValidationResult(
       ok: true,
       message: 'Kartu valid. Lanjut scan QR Pengawas untuk masuk ruangan.',
@@ -206,6 +218,18 @@ class MockStudentExamRepository implements StudentExamRepository {
       return const QrValidationResult(
         ok: false,
         message: 'QR kedaluwarsa, scan ulang',
+      );
+    }
+    if (token.startsWith('CARD-')) {
+      return const QrValidationResult(
+        ok: false,
+        message: 'Ini QR Kartu Ujian, silakan scan QR di HP Pengawas',
+      );
+    }
+    if (token != 'QR-VALID') {
+      return const QrValidationResult(
+        ok: false,
+        message: 'QR Pengawas tidak dikenali',
       );
     }
 

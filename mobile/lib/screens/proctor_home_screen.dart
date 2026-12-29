@@ -3,6 +3,8 @@ import '../core/auth_session_store.dart';
 import '../features/mascot/cat_overlay.dart';
 import '../features/mascot/mascot_settings.dart';
 import '../features/mascot/surface_registry.dart';
+import '../features/proctor/proctor_models.dart';
+import '../features/proctor/proctor_widgets.dart';
 import '../theme/app_colors.dart';
 import '../widgets/force_change_password_dialog.dart';
 import '../widgets/meniscus_tab_bar.dart';
@@ -26,7 +28,15 @@ class _ProctorHomeScreenState extends State<ProctorHomeScreen> {
   final GlobalKey _navBarKey = GlobalKey();
   final GlobalKey _dashAppBarKey = GlobalKey();
   final GlobalKey _subAppBarKey = GlobalKey();
+  final GlobalKey _scheduleKey = GlobalKey();
   int _tabIndex = 0;
+  bool _isWindowActive = true;
+  late final List<ProctorParticipant> _participants =
+      createInitialProctorParticipants();
+  late final List<ProctorSentReport> _reports = createInitialProctorReports();
+
+  static const String _assignedRoom = 'R-04';
+  static const String _assignedSession = 'Sesi 1';
 
   static const List<MeniscusTabItem> _tabs = [
     MeniscusTabItem(
@@ -75,6 +85,96 @@ class _ProctorHomeScreenState extends State<ProctorHomeScreen> {
     );
   }
 
+  void _showNotificationsSheet() {
+    final locked = _participants
+        .where((p) => p.status == ProctorParticipantStatus.terkunci)
+        .toList(growable: false);
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: AppColors.pureWhite,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Status Siswa Terkunci',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.darkNavy,
+                ),
+              ),
+              const SizedBox(height: 10),
+              if (locked.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 16),
+                  child: Center(
+                    child: Text(
+                      'Tidak ada siswa yang sedang terkunci.',
+                      style: TextStyle(color: AppColors.textSecondary),
+                    ),
+                  ),
+                )
+              else
+                ...locked.map(
+                  (p) => ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: CircleAvatar(
+                      backgroundColor:
+                          AppColors.coralRed.withValues(alpha: 0.14),
+                      child: const Icon(
+                        Icons.lock_outline_rounded,
+                        color: AppColors.coralRed,
+                        size: 18,
+                      ),
+                    ),
+                    title: Text(
+                      p.name,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 13.5,
+                        color: AppColors.darkNavy,
+                      ),
+                    ),
+                    subtitle: Text(
+                      p.unlockStatus == UnlockRequestStatus.none
+                          ? '${p.className} • Belum diminta buka kunci'
+                          : '${p.className} • ${unlockStatusLabel(p.unlockStatus)}${p.unlockKendala != null ? " (${p.unlockKendala})" : ""}',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                    onTap: () {
+                      Navigator.of(ctx).pop();
+                      setState(() => _tabIndex = 2);
+                    },
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _scrollToSchedule() {
+    final target = _scheduleKey.currentContext;
+    if (target != null) {
+      Scrollable.ensureVisible(
+        target,
+        duration: const Duration(milliseconds: 350),
+        curve: Curves.easeOutCubic,
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -118,9 +218,8 @@ class _ProctorHomeScreenState extends State<ProctorHomeScreen> {
                                 child: CapsuleAppBar(
                                   onMenuPressed: () =>
                                       _scaffoldKey.currentState?.openDrawer(),
-                                  onNotificationPressed: () => _showSnack(
-                                    'Belum ada permintaan buka kunci baru.',
-                                  ),
+                                  onNotificationPressed:
+                                      _showNotificationsSheet,
                                 ),
                               ),
                               Padding(
@@ -191,27 +290,46 @@ class _ProctorHomeScreenState extends State<ProctorHomeScreen> {
       case 0:
         return _buildHomeDashboard();
       case 1:
-        return _buildSectionPage(
-          icon: Icons.qr_code_2_rounded,
-          title: 'QR Pengawas',
-          message:
-              'Belum ada QR aktif. QR otomatis aktif 30 menit sebelum sesi dimulai (F-083).',
-          accent: AppColors.darkNavy,
+        return ProctorQrView(
+          room: _assignedRoom,
+          session: _assignedSession,
+          isWindowActive: _isWindowActive,
+          onToggleWindowPreview: (val) =>
+              setState(() => _isWindowActive = val),
         );
       case 2:
-        return _buildSectionPage(
-          icon: Icons.groups_rounded,
-          title: 'Daftar Peserta Ruangan',
-          message:
-              'Belum ada daftar peserta. Menu ini aktif 30 menit sebelum sesi dimulai.',
-          accent: AppColors.mutedTeal,
+        return ProctorParticipantsView(
+          room: _assignedRoom,
+          isWindowActive: _isWindowActive,
+          participants: _participants,
+          onRequestUnlock: (participant, kendala) {
+            setState(() {
+              participant.unlockStatus = UnlockRequestStatus.menunggu;
+              participant.unlockKendala = kendala;
+            });
+            _showSnack(
+              'Permintaan buka kunci ${participant.name} ($kendala) terkirim ke admin.',
+            );
+          },
         );
       case 3:
-        return _buildSectionPage(
-          icon: Icons.assignment_outlined,
-          title: 'Laporan Pengawas',
-          message: 'Belum ada laporan yang terkirim.',
-          accent: AppColors.coralRed,
+        return ProctorReportView(
+          participants: _participants,
+          reports: _reports,
+          onSubmitReport: (note, studentName) {
+            setState(() {
+              _reports.insert(
+                0,
+                ProctorSentReport(
+                  id: 'rep-${DateTime.now().millisecondsSinceEpoch}',
+                  time: formatClockNow(),
+                  studentName: studentName,
+                  note: note,
+                ),
+              );
+            });
+            _showSnack('Laporan pengawas terkirim ke admin.');
+          },
         );
       default:
         return _buildProfilePage();
@@ -245,9 +363,7 @@ class _ProctorHomeScreenState extends State<ProctorHomeScreen> {
                           child: CapsuleAppBar(
                             onMenuPressed: () =>
                                 _scaffoldKey.currentState?.openDrawer(),
-                            onNotificationPressed: () => _showSnack(
-                              'Belum ada permintaan buka kunci baru.',
-                            ),
+                            onNotificationPressed: _showNotificationsSheet,
                           ),
                         ),
                         const SizedBox(height: 18),
@@ -397,8 +513,7 @@ class _ProctorHomeScreenState extends State<ProctorHomeScreen> {
                             label: 'Jadwal',
                             iconColor: AppColors.deepBlue,
                             iconBg: AppColors.lightAqua,
-                            onTap: () =>
-                                _showSnack('Belum ada tugas mengawas.'),
+                            onTap: _scrollToSchedule,
                           ),
                         ),
                       ),
@@ -484,8 +599,8 @@ class _ProctorHomeScreenState extends State<ProctorHomeScreen> {
           ),
         ),
         const SizedBox(height: 10),
-        const Padding(
-          padding: EdgeInsets.symmetric(horizontal: 16),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Row(
             children: [
               Expanded(
@@ -494,13 +609,15 @@ class _ProctorHomeScreenState extends State<ProctorHomeScreen> {
                   tabIndex: 0,
                   child: _StatusBox(
                     icon: Icons.check_circle_outline_rounded,
-                    label: 'Hadir',
-                    value: '-',
+                    label: 'Aktif / Hadir',
+                    value: _isWindowActive
+                        ? '${_participants.where((p) => p.status != ProctorParticipantStatus.belumMasuk).length}'
+                        : '-',
                     color: AppColors.mutedTeal,
                   ),
                 ),
               ),
-              SizedBox(width: 10),
+              const SizedBox(width: 10),
               Expanded(
                 child: CatSurface(
                   id: 'proctor_status_terkunci',
@@ -508,7 +625,9 @@ class _ProctorHomeScreenState extends State<ProctorHomeScreen> {
                   child: _StatusBox(
                     icon: Icons.lock_outline_rounded,
                     label: 'Terkunci',
-                    value: '-',
+                    value: _isWindowActive
+                        ? '${_participants.where((p) => p.status == ProctorParticipantStatus.terkunci).length}'
+                        : '-',
                     color: AppColors.coralRed,
                   ),
                 ),
@@ -523,72 +642,96 @@ class _ProctorHomeScreenState extends State<ProctorHomeScreen> {
           child: CatSurface(
             id: 'proctor_alert_card',
             tabIndex: 0,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            decoration: BoxDecoration(
-              color: AppColors.pureWhite,
+            child: InkWell(
+              onTap: () => setState(() => _tabIndex = 1),
               borderRadius: BorderRadius.circular(12),
-              border: const Border(
-                left: BorderSide(color: AppColors.coralRed, width: 4),
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.pureWhite,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border(
+                    left: BorderSide(
+                      color: _isWindowActive
+                          ? AppColors.mutedTeal
+                          : AppColors.coralRed,
+                      width: 4,
+                    ),
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: AppColors.darkNavy.withValues(alpha: 0.05),
+                      blurRadius: 10,
+                      offset: const Offset(0, 3),
+                    ),
+                  ],
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            _isWindowActive
+                                ? 'QR Pengawas aktif — Ruang $_assignedRoom'
+                                : 'QR Pengawas belum aktif',
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.darkNavy,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            _isWindowActive
+                                ? 'Tap untuk membuka QR rotasi $_assignedSession & daftar peserta'
+                                : 'QR & daftar peserta aktif 30 menit sebelum sesi dimulai',
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              color: AppColors.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: (_isWindowActive
+                                ? AppColors.mutedTeal
+                                : AppColors.coralRed)
+                            .withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Icon(
+                        _isWindowActive
+                            ? Icons.qr_code_2_rounded
+                            : Icons.schedule_rounded,
+                        color: _isWindowActive
+                            ? AppColors.deepBlue
+                            : AppColors.coralRed,
+                        size: 20,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-              boxShadow: [
-                BoxShadow(
-                  color: AppColors.darkNavy.withValues(alpha: 0.05),
-                  blurRadius: 10,
-                  offset: const Offset(0, 3),
-                ),
-              ],
             ),
-            child: Row(
-              children: [
-                const Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'QR Pengawas belum aktif',
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.darkNavy,
-                        ),
-                      ),
-                      SizedBox(height: 2),
-                      Text(
-                        'QR & daftar peserta aktif 30 menit sebelum sesi dimulai',
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          color: AppColors.textSecondary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: AppColors.coralRed.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: const Icon(
-                    Icons.schedule_rounded,
-                    color: AppColors.coralRed,
-                    size: 20,
-                  ),
-                ),
-              ],
-            ),
-          ),
           ),
         ),
 
         const SizedBox(height: 16),
 
-        const Padding(
-          padding: EdgeInsets.symmetric(horizontal: 16),
-          child: Text(
-            'Jadwal Mengawas Hari Ini',
+        Padding(
+          key: _scheduleKey,
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: const Text(
+            'Jadwal Tugas Seminggu (F-082)',
             style: TextStyle(
               fontSize: 15,
               fontWeight: FontWeight.w800,
@@ -597,83 +740,17 @@ class _ProctorHomeScreenState extends State<ProctorHomeScreen> {
           ),
         ),
         const SizedBox(height: 10),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
+        const Padding(
+          padding: EdgeInsets.symmetric(horizontal: 16),
           child: CatSurface(
             id: 'proctor_jadwal_card',
             tabIndex: 0,
-            child: Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 16),
-              decoration: BoxDecoration(
-                color: AppColors.pureWhite,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: AppColors.borderLight),
-              ),
-              child: const Text(
-                'Belum ada tugas mengawas hari ini',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w500,
-                  color: AppColors.textSecondary,
-                ),
-              ),
+            child: ProctorWeeklyScheduleCard(
+              schedules: sampleProctorSchedule,
             ),
           ),
         ),
       ],
-    );
-  }
-
-  Widget _buildSectionPage({
-    required IconData icon,
-    required String title,
-    required String message,
-    required Color accent,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 38),
-        decoration: BoxDecoration(
-          color: AppColors.pureWhite,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: AppColors.borderLight),
-        ),
-        child: Column(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(18),
-              decoration: BoxDecoration(
-                color: accent.withValues(alpha: 0.12),
-                shape: BoxShape.circle,
-              ),
-              child: Icon(icon, size: 36, color: accent),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              title,
-              style: const TextStyle(
-                fontSize: 19,
-                fontWeight: FontWeight.w800,
-                color: AppColors.darkNavy,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              message,
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: 14,
-                height: 1.45,
-                color: AppColors.textSecondary,
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 

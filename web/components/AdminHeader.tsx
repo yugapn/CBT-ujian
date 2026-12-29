@@ -170,7 +170,7 @@ export function AdminHeader({
 
           {notifOpen && (
             <div
-              className="absolute right-0 mt-2 w-80 rounded-2xl border p-4 shadow-xl z-40"
+              className="fixed left-3 right-3 top-16 sm:absolute sm:left-auto sm:right-0 sm:top-auto sm:mt-2 sm:w-80 rounded-2xl border p-4 shadow-xl z-40"
               style={{
                 backgroundColor: "var(--bg-card)",
                 borderColor: "var(--border-subtle)",
