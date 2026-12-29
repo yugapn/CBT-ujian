@@ -4,6 +4,7 @@
 html[data-theme="light"] {
   --bg-canvas: #edf1f2;
   --bg-panel: #f5f9f8;
+  --guru-panel-bg: #f7fbfa;
   --bg-card: #f8fafa;
   --bg-soft: #eef4f4;
   --bg-sidebar-top: #112840;
@@ -35,6 +36,7 @@ html[data-theme="light"] {
 html[data-theme="dark"] {
   --bg-canvas: #0b1b2b;
   --bg-panel: #0e2235;
+  --guru-panel-bg: #10263b;
   --bg-card: #12253c;
   --bg-soft: #172f49;
   --bg-sidebar-top: #091826;
@@ -221,9 +223,38 @@ body {
   pointer-events: none;
 }
 
-/* Sidebar Guru (sesuai desain Kaisa: gradasi teal + concave notch aktif) */
+/* Layout & Sidebar Guru: full-screen tanpa card luar, gradasi teal + concave notch aktif */
+.guru-shell {
+  width: 100%;
+  min-height: 100vh;
+  display: flex;
+  background-color: var(--guru-panel-bg);
+  overflow-x: clip;
+}
+
+.guru-main-panel {
+  background-color: var(--guru-panel-bg);
+}
+
+html[data-theme="dark"] .guru-main-panel {
+  background-image: linear-gradient(135deg, #10263b 0%, #112840 55%, #16334d 100%);
+}
+
+.guru-header {
+  background-color: var(--guru-panel-bg);
+  border-bottom: 1px solid var(--border-subtle);
+  position: sticky;
+  top: 0;
+  z-index: 20;
+}
+
+html[data-theme="dark"] .guru-header {
+  background-color: rgba(16, 38, 59, 0.92);
+  backdrop-filter: blur(8px);
+}
+
 .guru-sidebar {
-  width: 240px;
+  width: 244px;
   flex-shrink: 0;
   color: #ffffff;
   display: flex;
@@ -235,8 +266,10 @@ body {
   z-index: 30;
   background-image: linear-gradient(180deg, #98c7c8 0%, #81b4b5 55%, #6a9fa2 100%);
   border-right: none;
-  will-change: width;
-  transition: width 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: width, opacity;
+  transition:
+    width 0.3s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.25s ease;
 }
 
 html[data-theme="dark"] .guru-sidebar {
@@ -244,8 +277,11 @@ html[data-theme="dark"] .guru-sidebar {
   border-right: 1px solid rgba(129, 180, 181, 0.2);
 }
 
-.guru-sidebar.is-collapsed {
-  width: 72px;
+.guru-sidebar.is-hidden {
+  width: 0;
+  opacity: 0;
+  border-right: none;
+  pointer-events: none;
 }
 
 .guru-nav-link {
@@ -254,21 +290,20 @@ html[data-theme="dark"] .guru-sidebar {
   align-items: center;
   gap: 12px;
   min-height: 44px;
-  padding: 11px 15px;
+  padding: 10px 16px;
   margin-right: 14px;
   border-radius: 14px;
-  color: rgba(255, 255, 255, 0.9);
+  color: rgba(255, 255, 255, 0.92);
   font-size: 13.5px;
   font-weight: 600;
   white-space: nowrap;
-  overflow: hidden;
+  overflow: visible;
   text-decoration: none;
   transition:
     background-color 0.16s ease,
     color 0.16s ease,
-    margin-right 0.28s cubic-bezier(0.22, 1, 0.36, 1),
-    gap 0.28s cubic-bezier(0.22, 1, 0.36, 1),
-    border-radius 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    margin-right 0.25s cubic-bezier(0.22, 1, 0.36, 1),
+    border-radius 0.25s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .guru-nav-link:not(.active):hover {
@@ -278,8 +313,8 @@ html[data-theme="dark"] .guru-sidebar {
 
 .guru-nav-link.active {
   margin-right: 0;
-  border-radius: 22px 0 0 22px;
-  background-color: var(--bg-canvas);
+  border-radius: 26px 0 0 26px;
+  background-color: var(--guru-panel-bg);
   color: var(--text-primary);
   font-weight: 800;
 }
@@ -309,24 +344,12 @@ html[data-theme="dark"] .guru-nav-link.active .nav-icon {
 
 .guru-notch-top {
   top: -20px;
-  background: radial-gradient(circle at 0 0, transparent 19.5px, var(--bg-canvas) 20px);
+  background: radial-gradient(circle at 0 0, transparent 19.5px, var(--guru-panel-bg) 20px);
 }
 
 .guru-notch-bottom {
   bottom: -20px;
-  background: radial-gradient(circle at 0 100%, transparent 19.5px, var(--bg-canvas) 20px);
-}
-
-.guru-sidebar.is-collapsed .guru-nav-link {
-  gap: 0;
-  margin-right: 0;
-  padding: 11px 15px;
-  border-radius: 12px;
-}
-
-.guru-sidebar.is-collapsed .guru-nav-link.active {
-  background-color: var(--bg-canvas);
-  color: var(--text-primary);
+  background: radial-gradient(circle at 0 100%, transparent 19.5px, var(--guru-panel-bg) 20px);
 }
 
 .nav-link:focus {

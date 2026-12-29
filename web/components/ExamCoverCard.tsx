@@ -15,9 +15,11 @@ export interface CoverCardDisplay {
 export function ExamCoverCard({
   card,
   onClick,
+  compact = false,
 }: {
   card: CoverCardDisplay;
   onClick: () => void;
+  compact?: boolean;
 }) {
   const statusClass =
     card.status === "Berlangsung" || card.status === "Belum"
@@ -34,7 +36,10 @@ export function ExamCoverCard({
       onClick={onClick}
       className="group flex w-full flex-col text-left cursor-pointer focus:outline-none"
     >
-      <div className="cover-card w-full" style={{ backgroundImage: card.coverBg }}>
+      <div
+        className={`cover-card w-full ${compact ? "!aspect-[5/5.2] !p-3.5" : ""}`}
+        style={{ backgroundImage: card.coverBg }}
+      >
         {/* Pola geometris ringan */}
         <svg
           className="pointer-events-none absolute inset-0 h-full w-full opacity-20"
@@ -112,13 +117,13 @@ export function ExamCoverCard({
 
       <div className="mt-2.5 px-0.5">
         <p
-          className="truncate text-xs sm:text-[13px] font-bold"
+          className="truncate text-sm font-bold"
           style={{ color: "var(--text-primary)" }}
         >
           {card.title}
         </p>
         <p
-          className="truncate text-[11px] font-medium mt-0.5"
+          className="truncate text-xs font-medium mt-0.5"
           style={{ color: "var(--text-muted)" }}
         >
           {card.subtitle}

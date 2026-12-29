@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   BookOpen,
   CheckCircle2,
@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { useGuruContext } from "@/components/GuruShell";
 import { createClient } from "@/lib/supabase/client";
+import { saveLocalGuruWorkspace } from "@/lib/supabase/guru-service";
 
 function getInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -24,18 +25,15 @@ function getInitials(name: string): string {
 }
 
 export default function GuruProfilePage() {
-  const { account } = useGuruContext();
-  const [fullName, setFullName] = useState(account.name);
+  const { account, workspace, setWorkspace, demoAccountId } = useGuruContext();
+  const [editedName, setEditedName] = useState<string | null>(null);
+  const fullName = editedName ?? account.name;
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showNew, setShowNew] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const [statusMsg, setStatusMsg] = useState<{ type: "ok" | "err"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    setFullName(account.name);
-  }, [account.name]);
 
   const initials = getInitials(fullName || account.name);
   const hasChanges =
@@ -88,7 +86,24 @@ export default function GuruProfilePage() {
             setStatusMsg({ type: "err", text: error.message });
             return;
           }
+          await supabase
+            .from("akun")
+            .update({ wajib_ganti_password: false })
+            .eq("id", sessionData.session.user.id);
         }
+      }
+
+      if (workspace) {
+        const nextWs = {
+          ...workspace,
+          teacher: {
+            ...workspace.teacher,
+            fullName: trimmedName,
+            initials: getInitials(trimmedName),
+          },
+        };
+        setWorkspace(nextWs);
+        saveLocalGuruWorkspace(demoAccountId, nextWs);
       }
 
       setNewPassword("");
@@ -107,6 +122,16 @@ export default function GuruProfilePage() {
       icon: <Mail className="h-4 w-4" />,
       tint: "tint-teal",
     },
+    ...(workspace?.teacher.nip
+      ? [
+          {
+            label: "NIP",
+            value: workspace.teacher.nip,
+            icon: <User className="h-4 w-4" />,
+            tint: "tint-teal",
+          },
+        ]
+      : []),
     {
       label: "Mata Pelajaran",
       value: account.subjects.join(", "),
@@ -245,7 +270,7 @@ export default function GuruProfilePage() {
                     type="text"
                     required
                     value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
+                    onChange={(e) => setEditedName(e.target.value)}
                     className="w-full rounded-xl border py-2.5 pl-11 pr-3.5 text-sm font-medium outline-none transition focus:ring-2 focus:ring-[#81B4B5]"
                     style={{
                       backgroundColor: "var(--bg-panel)",

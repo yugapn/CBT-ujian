@@ -1,12 +1,5 @@
-import { GuruEmptyPlaceholder } from "@/components/GuruEmptyPlaceholder";
+import { JadwalGuruView } from "@/components/guru/JadwalGuruView";
 
 export default function JadwalUjianGuruPage() {
-  return (
-    <GuruEmptyPlaceholder
-      menuKey="jadwal-ujian"
-      title="Jadwal Ujian"
-      backlog="F-050"
-      description="Jadwal mengampu mata pelajaran dan jadwal mengawas ruangan milik guru yang sedang login."
-    />
-  );
+  return <JadwalGuruView />;
 }
