@@ -66,6 +66,15 @@ export function PantauUjianView() {
   const [unlockKendala, setUnlockKendala] = useState<string>(KENDALA_OPTIONS[0]);
   const [unlockNote, setUnlockNote] = useState<string>("");
   const [unlockMinutes, setUnlockMinutes] = useState<number>(0);
+  const [modalError, setModalError] = useState<string>("");
+  const [toastMsg, setToastMsg] = useState<string>("");
+
+  const showToast = (msg: string) => {
+    setToastMsg(msg);
+    window.setTimeout(() => {
+      setToastMsg((prev) => (prev === msg ? "" : prev));
+    }, 3000);
+  };
 
   const examParticipants = useMemo(
     () => participants.filter((p) => p.examId === selectedExamId),
@@ -146,20 +155,40 @@ export function PantauUjianView() {
     setActionMinutes(10);
     setActionReason("");
     setVerifChoice("verif_admin");
+    setModalError("");
   };
 
   const submitStudentAction = () => {
     if (!actionModal) return;
-    const reason = actionReason.trim() || "Keputusan admin saat pemantauan";
+    const trimmedReason = actionReason.trim();
+    if (
+      (actionModal.kind === "decide_verif" ||
+        actionModal.kind === "add_time" ||
+        actionModal.kind === "reset_session") &&
+      !trimmedReason
+    ) {
+      setModalError("Alasan/catatan wajib diisi agar tercatat di riwayat aktivitas.");
+      return;
+    }
+    const reason = trimmedReason || "Keputusan admin saat pemantauan";
     if (actionModal.kind === "add_time") {
       addTime(actionModal.participant.id, actionMinutes, reason);
+      showToast(`Waktu ${actionModal.participant.name} ditambah +${actionMinutes} menit.`);
     } else if (actionModal.kind === "reset_session") {
       resetSession(actionModal.participant.id, reason);
+      showToast(`Sesi ${actionModal.participant.name} direset (kunci tidak dibuka).`);
     } else if (actionModal.kind === "mark_finished") {
       markFinished(actionModal.participant.id, reason);
+      showToast(`${actionModal.participant.name} ditandai Selesai (Verif admin).`);
     } else if (actionModal.kind === "decide_verif") {
       decideVerification(actionModal.participant.id, verifChoice, reason);
+      showToast(
+        `Status ${actionModal.participant.name}: ${
+          verifChoice === "verif_admin" ? "Verif admin" : "Tetap Tanpa verif"
+        }.`,
+      );
     }
+    setModalError("");
     setActionModal(null);
   };
 
@@ -169,16 +198,28 @@ export function PantauUjianView() {
     setUnlockKendala(req.kendala || KENDALA_OPTIONS[0]);
     setUnlockNote("");
     setUnlockMinutes(0);
+    setModalError("");
   };
 
   const submitUnlockDecision = () => {
     if (!unlockModalReq) return;
+    const note = unlockNote.trim();
+    if (unlockDecision === "rejected" && !note) {
+      setModalError("Catatan admin wajib diisi saat menolak permintaan buka kunci.");
+      return;
+    }
     decideUnlock(unlockModalReq.id, {
       decision: unlockDecision,
       kendala: unlockKendala,
-      note: unlockNote.trim(),
+      note,
       addedMinutes: unlockDecision === "unlocked" ? unlockMinutes : 0,
     });
+    showToast(
+      unlockDecision === "unlocked"
+        ? `Kunci ${unlockModalReq.name} berhasil dibuka.`
+        : `Permintaan buka kunci ${unlockModalReq.name} ditolak.`,
+    );
+    setModalError("");
     setUnlockModalReq(null);
   };
 
@@ -361,6 +402,25 @@ export function PantauUjianView() {
             </div>
 
             <select
+              value={sessionFilter}
+              onChange={(e) => setSessionFilter(e.target.value)}
+              aria-label="Filter sesi"
+              className="rounded-xl border px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-[#81B4B5]"
+              style={{
+                backgroundColor: "var(--bg-panel)",
+                borderColor: "var(--border-subtle)",
+                color: "var(--text-primary)",
+              }}
+            >
+              <option value="all">Semua Sesi</option>
+              {filterOptions.sessions.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </select>
+
+            <select
               value={roomFilter}
               onChange={(e) => setRoomFilter(e.target.value)}
               aria-label="Filter ruangan"
@@ -446,10 +506,152 @@ export function PantauUjianView() {
       {/* TAB 1: TABEL PESERTA (F-090, F-091, F-094–F-097) */}
       {activeTab === "peserta" && (
         <section className="surface-card overflow-hidden">
-          <div className="overflow-x-auto">
+          {/* Tampilan Kartu Mobile (F-088: nyaman dipakai admin sambil berkeliling) */}
+          <div className="divide-y md:hidden" style={{ borderColor: "var(--divider)" }}>
+            {visibleParticipants.length === 0 ? (
+              <div className="px-4 py-10 text-center text-xs" style={{ color: "var(--text-muted)" }}>
+                Tidak ada peserta yang cocok dengan filter saat ini.
+              </div>
+            ) : (
+              visibleParticipants.map((p) => {
+                const meta = STATUS_MAP[p.status];
+                const pct = Math.round((p.answeredCount / p.totalQuestions) * 100);
+                const canAddTime =
+                  p.status === "mengerjakan" ||
+                  p.status === "terkunci" ||
+                  p.status === "terputus";
+                const canMarkDone =
+                  p.status === "mengerjakan" ||
+                  p.status === "menunggu_scan" ||
+                  p.status === "terputus";
+                const canDecideVerif =
+                  p.status === "selesai" && p.verificationFlag === "tanpa_verif";
+
+                return (
+                  <div
+                    key={p.id}
+                    className="p-4 space-y-2.5"
+                    style={{
+                      backgroundColor:
+                        p.status === "terkunci"
+                          ? "rgba(208,81,81,0.06)"
+                          : p.status === "terputus"
+                            ? "rgba(221,164,88,0.06)"
+                            : "transparent",
+                    }}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setDetailParticipantId(p.id)}
+                        className="text-left min-w-0 cursor-pointer"
+                      >
+                        <p className="text-sm font-extrabold truncate" style={{ color: "var(--text-primary)" }}>
+                          {p.name}
+                        </p>
+                        <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
+                          {p.className} • {p.room} • {p.session} • {p.subject}
+                        </p>
+                      </button>
+                      <span
+                        className="shrink-0 inline-flex rounded-full px-2.5 py-0.5 text-[10px] font-bold whitespace-nowrap"
+                        style={{ backgroundColor: meta.bgLight, color: meta.color }}
+                      >
+                        {meta.label}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-3 text-[11px]">
+                      <span className="tabular font-semibold" style={{ color: "var(--text-secondary)" }}>
+                        Progres: {p.answeredCount}/{p.totalQuestions} ({pct}%)
+                      </span>
+                      <span className="tabular font-semibold" style={{ color: "var(--text-secondary)" }}>
+                        {p.status === "selesai" ? "Selesai" : `${p.remainingMinutes} mnt`}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setDetailParticipantId(p.id)}
+                        className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold tabular cursor-pointer ${
+                          p.violations.length >= 3
+                            ? "tint-coral"
+                            : p.violations.length > 0
+                              ? "tint-amber"
+                              : ""
+                        }`}
+                        style={
+                          p.violations.length === 0
+                            ? { backgroundColor: "var(--bg-soft)", color: "var(--text-muted)" }
+                            : undefined
+                        }
+                      >
+                        {p.violations.length > 0 && <AlertTriangle className="h-3 w-3" />}
+                        {p.violations.length}×
+                      </button>
+                    </div>
+
+                    {(canAddTime ||
+                      (p.status !== "selesai" && p.status !== "belum_masuk") ||
+                      canMarkDone ||
+                      canDecideVerif) && (
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        {canAddTime && (
+                          <button
+                            type="button"
+                            onClick={() => openActionModal("add_time", p)}
+                            className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold cursor-pointer"
+                            style={{
+                              borderColor: "var(--border-subtle)",
+                              color: "var(--text-secondary)",
+                              backgroundColor: "var(--bg-panel)",
+                            }}
+                          >
+                            <Clock className="h-3 w-3" /> +Waktu
+                          </button>
+                        )}
+                        {p.status !== "selesai" && p.status !== "belum_masuk" && (
+                          <button
+                            type="button"
+                            onClick={() => openActionModal("reset_session", p)}
+                            className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold cursor-pointer"
+                            style={{
+                              borderColor: "var(--border-subtle)",
+                              color: "var(--text-secondary)",
+                              backgroundColor: "var(--bg-panel)",
+                            }}
+                          >
+                            <RotateCcw className="h-3 w-3" /> Reset
+                          </button>
+                        )}
+                        {canMarkDone && (
+                          <button
+                            type="button"
+                            onClick={() => openActionModal("mark_finished", p)}
+                            className="tint-teal inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-bold cursor-pointer"
+                          >
+                            <CheckCircle2 className="h-3 w-3" /> Selesai
+                          </button>
+                        )}
+                        {canDecideVerif && (
+                          <button
+                            type="button"
+                            onClick={() => openActionModal("decide_verif", p)}
+                            className="tint-coral inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-bold cursor-pointer"
+                          >
+                            <ShieldAlert className="h-3 w-3" /> Putuskan
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left border-collapse min-w-[760px]">
               <thead>
-                <tr className="thead-nilai text-[11px] font-bold uppercase tracking-wider">
+                <tr className="thead-nilai text-[13px] font-bold uppercase tracking-wider">
                   <th className="px-4 py-3.5 whitespace-nowrap">Peserta</th>
                   <th className="px-4 py-3.5 whitespace-nowrap">Kelas / Ruang</th>
                   <th className="px-4 py-3.5 whitespace-nowrap">Mapel</th>
@@ -465,7 +667,7 @@ export function PantauUjianView() {
                   <tr>
                     <td
                       colSpan={8}
-                      className="px-4 py-10 text-center text-xs"
+                      className="px-4 py-10 text-center text-sm"
                       style={{ color: "var(--text-muted)" }}
                     >
                       Tidak ada peserta yang cocok dengan filter saat ini.
@@ -507,32 +709,32 @@ export function PantauUjianView() {
                             className="text-left group cursor-pointer"
                           >
                             <p
-                              className="text-xs font-extrabold group-hover:underline"
+                              className="text-sm font-extrabold group-hover:underline"
                               style={{ color: "var(--text-primary)" }}
                             >
                               {p.name}
                             </p>
-                            <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
+                            <p className="text-[13px]" style={{ color: "var(--text-muted)" }}>
                               NIS {p.nis} • {p.proctor}
                             </p>
                           </button>
                         </td>
 
                         <td className="px-4 py-3">
-                          <p className="text-xs font-semibold" style={{ color: "var(--text-primary)" }}>
+                          <p className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>
                             {p.className}
                           </p>
-                          <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
+                          <p className="text-[13px]" style={{ color: "var(--text-muted)" }}>
                             {p.room} • {p.session}
                           </p>
                         </td>
 
-                        <td className="px-4 py-3 text-xs font-medium" style={{ color: "var(--text-secondary)" }}>
+                        <td className="px-4 py-3 text-sm font-medium" style={{ color: "var(--text-secondary)" }}>
                           {p.subject}
                         </td>
 
-                        <td className="px-4 py-3 w-36">
-                          <div className="flex items-center justify-between text-[11px] font-semibold mb-1">
+                        <td className="px-4 py-3 w-40">
+                          <div className="flex items-center justify-between text-[13px] font-semibold mb-1">
                             <span className="tabular" style={{ color: "var(--text-primary)" }}>
                               {p.answeredCount}/{p.totalQuestions}
                             </span>
@@ -551,7 +753,7 @@ export function PantauUjianView() {
                           </div>
                         </td>
 
-                        <td className="px-4 py-3 text-xs font-bold tabular" style={{ color: "var(--text-primary)" }}>
+                        <td className="px-4 py-3 text-sm font-bold tabular" style={{ color: "var(--text-primary)" }}>
                           {p.status === "selesai" ? "—" : `${p.remainingMinutes} mnt`}
                         </td>
 
@@ -559,23 +761,23 @@ export function PantauUjianView() {
                           <button
                             type="button"
                             onClick={() => setDetailParticipantId(p.id)}
-                            className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold tabular cursor-pointer"
-                            style={{
-                              backgroundColor:
-                                p.violations.length >= 3
-                                  ? "rgba(208,81,81,0.16)"
-                                  : p.violations.length > 0
-                                    ? "rgba(221,164,88,0.22)"
-                                    : "var(--bg-soft)",
-                              color:
-                                p.violations.length >= 3
-                                  ? "#D05151"
-                                  : p.violations.length > 0
-                                    ? "#B06D1A"
-                                    : "var(--text-muted)",
-                            }}
+                            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[13px] font-bold tabular cursor-pointer ${
+                              p.violations.length >= 3
+                                ? "tint-coral"
+                                : p.violations.length > 0
+                                  ? "tint-amber"
+                                  : ""
+                            }`}
+                            style={
+                              p.violations.length === 0
+                                ? {
+                                    backgroundColor: "var(--bg-soft)",
+                                    color: "var(--text-muted)",
+                                  }
+                                : undefined
+                            }
                           >
-                            {p.violations.length > 0 && <AlertTriangle className="h-3 w-3" />}
+                            {p.violations.length > 0 && <AlertTriangle className="h-3.5 w-3.5" />}
                             {p.violations.length}×
                           </button>
                         </td>
@@ -583,18 +785,18 @@ export function PantauUjianView() {
                         <td className="px-4 py-3.5">
                           <div className="flex flex-col items-start gap-1">
                             <span
-                              className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-bold whitespace-nowrap"
+                              className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[13px] font-bold whitespace-nowrap"
                               style={{ backgroundColor: meta.bgLight, color: meta.color }}
                             >
                               {meta.label}
                             </span>
                             {p.status === "selesai" && p.verificationFlag === "tanpa_verif" && (
-                              <span className="tint-amber rounded-full px-2 py-0.5 text-[10px] font-bold whitespace-nowrap">
+                              <span className="tint-amber rounded-full px-2.5 py-0.5 text-xs font-bold whitespace-nowrap">
                                 Tanpa verif
                               </span>
                             )}
                             {p.status === "selesai" && p.verificationFlag === "verif_admin" && (
-                              <span className="tint-emerald rounded-full px-2 py-0.5 text-[10px] font-bold whitespace-nowrap">
+                              <span className="tint-emerald rounded-full px-2.5 py-0.5 text-xs font-bold whitespace-nowrap">
                                 Verif admin
                               </span>
                             )}
@@ -608,14 +810,14 @@ export function PantauUjianView() {
                                 type="button"
                                 onClick={() => openActionModal("add_time", p)}
                                 title="Tambah Waktu"
-                                className="inline-flex whitespace-nowrap items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold cursor-pointer transition hover:opacity-80"
+                                className="inline-flex whitespace-nowrap items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[13px] font-semibold cursor-pointer transition hover:opacity-80"
                                 style={{
                                   borderColor: "var(--border-subtle)",
                                   color: "var(--text-secondary)",
                                   backgroundColor: "var(--bg-panel)",
                                 }}
                               >
-                                <Clock className="h-3 w-3" /> +Waktu
+                                <Clock className="h-3.5 w-3.5" /> +Waktu
                               </button>
                             )}
                             {p.status !== "selesai" && p.status !== "belum_masuk" && (
@@ -623,14 +825,14 @@ export function PantauUjianView() {
                                 type="button"
                                 onClick={() => openActionModal("reset_session", p)}
                                 title="Reset Sesi"
-                                className="inline-flex whitespace-nowrap items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold cursor-pointer transition hover:opacity-80"
+                                className="inline-flex whitespace-nowrap items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[13px] font-semibold cursor-pointer transition hover:opacity-80"
                                 style={{
                                   borderColor: "var(--border-subtle)",
                                   color: "var(--text-secondary)",
                                   backgroundColor: "var(--bg-panel)",
                                 }}
                               >
-                                <RotateCcw className="h-3 w-3" /> Reset
+                                <RotateCcw className="h-3.5 w-3.5" /> Reset
                               </button>
                             )}
                             {canMarkDone && (
@@ -638,9 +840,9 @@ export function PantauUjianView() {
                                 type="button"
                                 onClick={() => openActionModal("mark_finished", p)}
                                 title="Tandai Selesai"
-                                className="tint-teal inline-flex whitespace-nowrap items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-bold cursor-pointer transition hover:opacity-85"
+                                className="tint-teal inline-flex whitespace-nowrap items-center gap-1 rounded-lg px-2.5 py-1.5 text-[13px] font-bold cursor-pointer transition hover:opacity-85"
                               >
-                                <CheckCircle2 className="h-3 w-3" /> Selesai
+                                <CheckCircle2 className="h-3.5 w-3.5" /> Selesai
                               </button>
                             )}
                             {canDecideVerif && (
@@ -648,9 +850,9 @@ export function PantauUjianView() {
                                 type="button"
                                 onClick={() => openActionModal("decide_verif", p)}
                                 title="Putuskan Status"
-                                className="tint-coral inline-flex whitespace-nowrap items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-bold cursor-pointer transition hover:opacity-85"
+                                className="tint-coral inline-flex whitespace-nowrap items-center gap-1 rounded-lg px-2.5 py-1.5 text-[13px] font-bold cursor-pointer transition hover:opacity-85"
                               >
-                                <ShieldAlert className="h-3 w-3" /> Putuskan
+                                <ShieldAlert className="h-3.5 w-3.5" /> Putuskan
                               </button>
                             )}
                           </div>
@@ -663,7 +865,7 @@ export function PantauUjianView() {
             </table>
           </div>
           <div
-            className="border-t px-4 py-2.5 text-[11px]"
+            className="border-t px-4 py-2.5 text-[13px]"
             style={{ borderColor: "var(--divider)", color: "var(--text-muted)" }}
           >
             Klik nama siswa untuk melihat riwayat pelanggaran &amp; buka kunci. Jawaban siswa tidak ditampilkan di panel admin.
@@ -675,7 +877,7 @@ export function PantauUjianView() {
       {activeTab === "unlock" && (
         <section className="space-y-3">
           {examUnlockRequests.length === 0 ? (
-            <div className="surface-card p-10 text-center text-xs" style={{ color: "var(--text-muted)" }}>
+            <div className="surface-card p-10 text-center text-sm" style={{ color: "var(--text-muted)" }}>
               Belum ada permintaan buka kunci untuk ujian ini.
             </div>
           ) : (
@@ -684,28 +886,28 @@ export function PantauUjianView() {
                 key={req.id}
                 className="surface-card p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
               >
-                <div className="space-y-1 min-w-0">
+                <div className="space-y-1.5 min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="text-sm font-extrabold" style={{ color: "var(--text-primary)" }}>
+                    <h3 className="text-base font-extrabold" style={{ color: "var(--text-primary)" }}>
                       {req.name}
                     </h3>
-                    <span className="rounded-full bg-[#D05151]/15 px-2 py-0.5 text-[10px] font-bold text-[#D05151]">
+                    <span className="tint-coral rounded-full px-2.5 py-0.5 text-xs font-bold">
                       {req.violationCount}× pelanggaran
                     </span>
-                    <span className="text-[11px]" style={{ color: "var(--text-muted)" }}>
+                    <span className="text-[13px]" style={{ color: "var(--text-muted)" }}>
                       {req.requestedAt}
                     </span>
                   </div>
-                  <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
+                  <p className="text-sm" style={{ color: "var(--text-secondary)" }}>
                     {req.className} • Ruang {req.room} • Pengawas: <strong>{req.proctor}</strong>
                   </p>
-                  <p className="text-xs" style={{ color: "var(--text-muted)" }}>
+                  <p className="text-sm" style={{ color: "var(--text-muted)" }}>
                     Kendala dari pengawas: <strong>{req.kendala}</strong>
                   </p>
                   {req.status !== "pending" && (
-                    <div className="pt-1 flex flex-wrap items-center gap-2 text-[11px]">
+                    <div className="pt-1 flex flex-wrap items-center gap-2 text-[13px]">
                       <span
-                        className={`rounded-full px-2.5 py-0.5 font-bold ${
+                        className={`rounded-full px-3 py-0.5 font-bold ${
                           req.status === "unlocked" ? "tint-emerald" : "tint-coral"
                         }`}
                       >
@@ -725,16 +927,16 @@ export function PantauUjianView() {
                     <button
                       type="button"
                       onClick={() => openUnlockModal(req, "unlocked")}
-                      className="inline-flex items-center gap-1.5 rounded-full bg-[#81B4B5] px-4 py-2 text-xs font-bold text-[#112840] cursor-pointer hover:opacity-90"
+                      className="inline-flex items-center gap-1.5 rounded-full bg-[#81B4B5] px-4 py-2 text-sm font-bold text-[#112840] cursor-pointer hover:opacity-90"
                     >
-                      <Check className="h-3.5 w-3.5" /> Buka Kunci
+                      <Check className="h-4 w-4" /> Buka Kunci
                     </button>
                     <button
                       type="button"
                       onClick={() => openUnlockModal(req, "rejected")}
-                      className="inline-flex items-center gap-1.5 rounded-full bg-[#D05151]/15 px-4 py-2 text-xs font-bold text-[#D05151] cursor-pointer hover:bg-[#D05151] hover:text-white"
+                      className="inline-flex items-center gap-1.5 rounded-full bg-[#D05151]/15 px-4 py-2 text-sm font-bold text-[#D05151] cursor-pointer hover:bg-[#D05151] hover:text-white"
                     >
-                      <XCircle className="h-3.5 w-3.5" /> Tolak
+                      <XCircle className="h-4 w-4" /> Tolak
                     </button>
                   </div>
                 )}
@@ -748,7 +950,7 @@ export function PantauUjianView() {
       {activeTab === "laporan" && (
         <section className="space-y-3">
           {examReports.length === 0 ? (
-            <div className="surface-card p-10 text-center text-xs" style={{ color: "var(--text-muted)" }}>
+            <div className="surface-card p-10 text-center text-sm" style={{ color: "var(--text-muted)" }}>
               Belum ada laporan masuk dari pengawas.
             </div>
           ) : (
@@ -760,25 +962,25 @@ export function PantauUjianView() {
                 <div className="space-y-1.5 min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <span
-                      className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
+                      className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
                         rep.status === "baru" ? "tint-amber" : "tint-emerald"
                       }`}
                     >
                       {rep.status === "baru" ? "Baru" : `Ditangani • ${rep.handledAt}`}
                     </span>
-                    <span className="text-xs font-bold" style={{ color: "var(--text-primary)" }}>
+                    <span className="text-sm font-bold" style={{ color: "var(--text-primary)" }}>
                       Ruang {rep.room} • {rep.proctor}
                     </span>
-                    <span className="text-[11px]" style={{ color: "var(--text-muted)" }}>
+                    <span className="text-[13px]" style={{ color: "var(--text-muted)" }}>
                       {rep.time}
                     </span>
                   </div>
                   {rep.studentName && (
-                    <p className="text-xs font-semibold" style={{ color: "var(--text-secondary)" }}>
+                    <p className="text-sm font-semibold" style={{ color: "var(--text-secondary)" }}>
                       Siswa terkait: {rep.studentName}
                     </p>
                   )}
-                  <p className="text-xs sm:text-sm leading-relaxed" style={{ color: "var(--text-primary)" }}>
+                  <p className="text-sm sm:text-base leading-relaxed" style={{ color: "var(--text-primary)" }}>
                     {rep.message}
                   </p>
                 </div>
@@ -787,7 +989,7 @@ export function PantauUjianView() {
                   <button
                     type="button"
                     onClick={() => markReportHandled(rep.id)}
-                    className="btn-primary shrink-0 px-4 py-2 text-xs"
+                    className="btn-primary shrink-0 px-4 py-2 text-sm"
                   >
                     Tandai Ditangani
                   </button>
@@ -800,13 +1002,13 @@ export function PantauUjianView() {
 
       {/* Log aktivitas singkat sesi ini */}
       {activityLogs.length > 0 && (
-        <section className="surface-card p-4 space-y-2">
-          <h3 className="text-xs font-extrabold uppercase tracking-wide" style={{ color: "var(--text-muted)" }}>
+        <section className="surface-card p-4 sm:p-5 space-y-2">
+          <h3 className="text-sm font-extrabold uppercase tracking-wide" style={{ color: "var(--text-muted)" }}>
             Catatan Keputusan Sesi Ini
           </h3>
-          <div className="space-y-1.5 max-h-40 overflow-y-auto">
+          <div className="space-y-1.5 max-h-48 overflow-y-auto">
             {activityLogs.slice(0, 6).map((log) => (
-              <p key={log.id} className="text-xs" style={{ color: "var(--text-secondary)" }}>
+              <p key={log.id} className="text-sm" style={{ color: "var(--text-secondary)" }}>
                 <span className="tabular font-semibold" style={{ color: "var(--text-muted)" }}>
                   [{log.time}]
                 </span>{" "}
@@ -1057,6 +1259,12 @@ export function PantauUjianView() {
               />
             </div>
 
+            {modalError && (
+              <p className="tint-coral rounded-xl px-3 py-2 text-xs font-semibold">
+                {modalError}
+              </p>
+            )}
+
             <button
               type="button"
               onClick={submitUnlockDecision}
@@ -1178,6 +1386,12 @@ export function PantauUjianView() {
               />
             </div>
 
+            {modalError && (
+              <p className="tint-coral rounded-xl px-3 py-2 text-xs font-semibold">
+                {modalError}
+              </p>
+            )}
+
             <button
               type="button"
               onClick={submitStudentAction}
@@ -1186,6 +1400,20 @@ export function PantauUjianView() {
               Simpan Tindakan
             </button>
           </div>
+        </div>
+      )}
+
+      {toastMsg && (
+        <div
+          role="status"
+          className="fixed bottom-5 right-5 z-50 rounded-2xl border px-4 py-3 text-xs font-bold shadow-xl"
+          style={{
+            backgroundColor: "#112840",
+            borderColor: "#81B4B5",
+            color: "#FFFFFF",
+          }}
+        >
+          {toastMsg}
         </div>
       )}
     </div>
