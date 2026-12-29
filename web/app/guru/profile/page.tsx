@@ -352,6 +352,7 @@ export default function GuruProfilePage() {
                   <input
                     id="guru-new-password"
                     type={showNew ? "text" : "password"}
+                    autoComplete="new-password"
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
                     placeholder="Minimal 6 karakter"
@@ -389,6 +390,7 @@ export default function GuruProfilePage() {
                   <input
                     id="guru-confirm-password"
                     type={showConfirm ? "text" : "password"}
+                    autoComplete="new-password"
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
                     placeholder="Ulangi password baru"

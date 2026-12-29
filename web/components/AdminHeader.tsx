@@ -33,8 +33,17 @@ export function AdminHeader({
   activeMenu,
   onOpenMobileMenu,
 }: AdminHeaderProps) {
-  const { unlockRequests, pendingUnlockCount, decideUnlock } = usePantau();
+  const {
+    unlockRequests,
+    unlockSource,
+    unlockLoading,
+    unlockError,
+    clearUnlockError,
+    pendingUnlockCount,
+    decideUnlock,
+  } = usePantau();
   const [notifOpen, setNotifOpen] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
   const [clockLabel, setClockLabel] = useState<string>("");
   const [refreshing, setRefreshing] = useState(false);
   const notifRef = useRef<HTMLDivElement>(null);
@@ -63,17 +72,22 @@ export function AdminHeader({
     return () => document.removeEventListener("mousedown", onOutside);
   }, []);
 
-  const resolveUnlock = (id: string, status: "unlocked" | "rejected") => {
+  const resolveUnlock = async (id: string, status: "unlocked" | "rejected") => {
     const req = unlockRequests.find((r) => r.id === id);
-    decideUnlock(id, {
-      decision: status,
-      kendala: req?.kendala ?? "Lainnya",
-      note:
-        status === "unlocked"
-          ? "Dibuka cepat lewat lonceng notifikasi"
-          : "Ditolak cepat lewat lonceng notifikasi",
-      addedMinutes: 0,
-    });
+    setBusyId(id);
+    try {
+      await decideUnlock(id, {
+        decision: status,
+        kendala: req?.kendala ?? "Lainnya",
+        note:
+          status === "unlocked"
+            ? "Dibuka cepat lewat lonceng notifikasi"
+            : "Ditolak cepat lewat lonceng notifikasi",
+        addedMinutes: 0,
+      });
+    } finally {
+      setBusyId(null);
+    }
   };
 
   return (
@@ -166,79 +180,118 @@ export function AdminHeader({
                 className="flex items-center justify-between pb-2.5 border-b"
                 style={{ borderColor: "var(--divider)" }}
               >
-                <p
-                  className="text-xs font-bold"
-                  style={{ color: "var(--text-primary)" }}
-                >
-                  Permintaan Buka Kunci
-                </p>
-                <span className="rounded-full bg-[#D05151]/15 px-2 py-0.5 text-[10px] font-bold text-[#D05151]">
+                <div className="flex items-center gap-2">
+                  <p
+                    className="text-xs font-bold"
+                    style={{ color: "var(--text-primary)" }}
+                  >
+                    Permintaan Buka Kunci
+                  </p>
+                  <span
+                    className={`${unlockSource === "supabase" ? "tint-emerald" : "tint-amber"} rounded-full px-1.5 py-0.5 text-[9px] font-bold`}
+                  >
+                    {unlockSource === "supabase" ? "Live" : "Preview"}
+                  </span>
+                </div>
+                <span className="tint-coral rounded-full px-2 py-0.5 text-[10px] font-bold">
                   {pendingCount} baru
                 </span>
               </div>
 
-              <div className="mt-3 space-y-2.5 max-h-72 overflow-y-auto">
-                {unlockRequests.map((n) => (
-                  <div
-                    key={n.id}
-                    className="rounded-xl border p-3"
-                    style={{
-                      backgroundColor: "var(--bg-soft)",
-                      borderColor: "var(--border-subtle)",
-                    }}
+              {unlockError && (
+                <div className="tint-coral mt-2.5 flex items-start justify-between gap-2 rounded-xl px-3 py-2 text-[11px] font-semibold">
+                  <span>{unlockError}</span>
+                  <button
+                    type="button"
+                    onClick={clearUnlockError}
+                    className="shrink-0 cursor-pointer underline"
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span
-                        className="text-xs font-bold truncate"
-                        style={{ color: "var(--text-primary)" }}
-                      >
-                        {n.name} ({n.room})
-                      </span>
-                      <span
-                        className="text-[10px] shrink-0"
+                    Tutup
+                  </button>
+                </div>
+              )}
+
+              <div className="mt-3 space-y-2.5 max-h-72 overflow-y-auto">
+                {unlockLoading ? (
+                  <p
+                    className="py-6 text-center text-xs"
+                    style={{ color: "var(--text-muted)" }}
+                  >
+                    Memuat notifikasi...
+                  </p>
+                ) : unlockRequests.length === 0 ? (
+                  <p
+                    className="py-6 text-center text-xs"
+                    style={{ color: "var(--text-muted)" }}
+                  >
+                    Belum ada permintaan buka kunci.
+                  </p>
+                ) : (
+                  unlockRequests.map((n) => (
+                    <div
+                      key={n.id}
+                      className="rounded-xl border p-3"
+                      style={{
+                        backgroundColor: "var(--bg-soft)",
+                        borderColor: "var(--border-subtle)",
+                      }}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span
+                          className="text-xs font-bold truncate"
+                          style={{ color: "var(--text-primary)" }}
+                        >
+                          {n.name} ({n.room})
+                        </span>
+                        <span
+                          className="text-[10px] shrink-0"
+                          style={{ color: "var(--text-muted)" }}
+                        >
+                          {n.requestedAt}
+                        </span>
+                      </div>
+                      <p
+                        className="mt-0.5 text-[11px]"
                         style={{ color: "var(--text-muted)" }}
                       >
-                        {n.requestedAt}
-                      </span>
+                        {n.className} • {n.kendala} • {n.violationCount}× pelanggaran
+                      </p>
+                      {n.status === "pending" ? (
+                        <div className="mt-2.5 flex items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={busyId === n.id}
+                            onClick={() => void resolveUnlock(n.id, "unlocked")}
+                            className="flex-1 inline-flex items-center justify-center gap-1 rounded-full bg-[#81B4B5] py-1.5 text-[11px] font-bold text-[#112840] cursor-pointer hover:opacity-90 disabled:opacity-50"
+                          >
+                            <Check className="h-3.5 w-3.5" />{" "}
+                            {busyId === n.id ? "..." : "Buka Kunci"}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busyId === n.id}
+                            onClick={() => void resolveUnlock(n.id, "rejected")}
+                            className="tint-coral flex-1 inline-flex items-center justify-center gap-1 rounded-full py-1.5 text-[11px] font-bold cursor-pointer hover:bg-[#D05151] hover:text-white disabled:opacity-50"
+                          >
+                            <XCircle className="h-3.5 w-3.5" /> Tolak
+                          </button>
+                        </div>
+                      ) : (
+                        <span
+                          className={`mt-2 inline-block rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                            n.status === "unlocked"
+                              ? "tint-emerald"
+                              : "tint-coral"
+                          }`}
+                        >
+                          {n.status === "unlocked"
+                            ? "Telah dibuka kuncinya"
+                            : "Permintaan ditolak"}
+                        </span>
+                      )}
                     </div>
-                    <p
-                      className="mt-0.5 text-[11px]"
-                      style={{ color: "var(--text-muted)" }}
-                    >
-                      {n.className} • {n.kendala} • {n.violationCount}× pelanggaran
-                    </p>
-                    {n.status === "pending" ? (
-                      <div className="mt-2.5 flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => resolveUnlock(n.id, "unlocked")}
-                          className="flex-1 inline-flex items-center justify-center gap-1 rounded-full bg-[#81B4B5] py-1.5 text-[11px] font-bold text-[#112840] cursor-pointer hover:opacity-90"
-                        >
-                          <Check className="h-3.5 w-3.5" /> Buka Kunci
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => resolveUnlock(n.id, "rejected")}
-                          className="flex-1 inline-flex items-center justify-center gap-1 rounded-full bg-[#D05151]/15 py-1.5 text-[11px] font-bold text-[#D05151] cursor-pointer hover:bg-[#D05151] hover:text-white"
-                        >
-                          <XCircle className="h-3.5 w-3.5" /> Tolak
-                        </button>
-                      </div>
-                    ) : (
-                      <span
-                        className={`mt-2 inline-block rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                          n.status === "unlocked"
-                            ? "bg-[#81B4B5]/20 text-[#1E6A6C]"
-                            : "bg-[#D05151]/15 text-[#D05151]"
-                        }`}
-                      >
-                        {n.status === "unlocked"
-                          ? "Telah dibuka kuncinya"
-                          : "Permintaan ditolak"}
-                      </span>
-                    )}
-                  </div>
-                ))}
+                  ))
+                )}
               </div>
 
               <Link

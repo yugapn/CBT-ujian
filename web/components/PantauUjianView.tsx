@@ -443,21 +443,21 @@ export function PantauUjianView() {
         </div>
       )}
 
-      {/* TAB 1: TABEL PESERTA (F-090, F-091, F-094–F-097) */}
+      {/* TAB 1: TABEL PESERTA */}
       {activeTab === "peserta" && (
         <section className="surface-card overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse min-w-[760px]">
+            <table className="w-full text-left border-collapse min-w-[820px]">
               <thead>
                 <tr className="thead-nilai text-[11px] font-bold uppercase tracking-wider">
                   <th className="px-4 py-3.5 whitespace-nowrap">Peserta</th>
-                  <th className="px-4 py-3.5 whitespace-nowrap">Kelas / Ruang</th>
+                  <th className="px-4 py-3.5 whitespace-nowrap">Kelas &amp; Ruang</th>
                   <th className="px-4 py-3.5 whitespace-nowrap">Mapel</th>
                   <th className="px-4 py-3.5 whitespace-nowrap">Progres</th>
-                  <th className="px-4 py-3.5 whitespace-nowrap">Sisa Waktu</th>
-                  <th className="px-4 py-3.5 whitespace-nowrap">Pelanggaran</th>
+                  <th className="px-4 py-3.5 text-center whitespace-nowrap">Sisa Waktu</th>
+                  <th className="px-4 py-3.5 text-center whitespace-nowrap">Pelanggaran</th>
                   <th className="px-4 py-3.5 whitespace-nowrap">Status</th>
-                  <th className="px-4 py-3.5 text-right whitespace-nowrap">Aksi Admin</th>
+                  <th className="px-4 py-3.5 text-right whitespace-nowrap">Aksi</th>
                 </tr>
               </thead>
               <tbody>
@@ -465,7 +465,7 @@ export function PantauUjianView() {
                   <tr>
                     <td
                       colSpan={8}
-                      className="px-4 py-10 text-center text-xs"
+                      className="px-4 py-12 text-center text-xs"
                       style={{ color: "var(--text-muted)" }}
                     >
                       Tidak ada peserta yang cocok dengan filter saat ini.
@@ -475,6 +475,13 @@ export function PantauUjianView() {
                   visibleParticipants.map((p) => {
                     const meta = STATUS_MAP[p.status];
                     const pct = Math.round((p.answeredCount / p.totalQuestions) * 100);
+                    const initials = p.name
+                      .trim()
+                      .split(/\s+/)
+                      .slice(0, 2)
+                      .map((w) => w[0] ?? "")
+                      .join("")
+                      .toUpperCase();
                     const canAddTime =
                       p.status === "mengerjakan" ||
                       p.status === "terkunci" ||
@@ -485,107 +492,135 @@ export function PantauUjianView() {
                       p.status === "terputus";
                     const canDecideVerif =
                       p.status === "selesai" && p.verificationFlag === "tanpa_verif";
+                    const isUrgent = p.status === "terkunci" || p.status === "terputus";
 
                     return (
                       <tr
                         key={p.id}
-                        className="border-b last:border-b-0 transition-colors"
+                        className="border-t transition-colors hover:bg-white/[0.025]"
                         style={{
                           borderColor: "var(--divider)",
+                          borderLeft: `3px solid ${meta.color}`,
                           backgroundColor:
                             p.status === "terkunci"
-                              ? "rgba(208,81,81,0.05)"
+                              ? "color-mix(in srgb, #D05151 7%, transparent)"
                               : p.status === "terputus"
-                                ? "rgba(221,164,88,0.06)"
+                                ? "color-mix(in srgb, #DDA458 7%, transparent)"
                                 : "transparent",
                         }}
                       >
-                        <td className="px-4 py-3">
+                        <td className="px-4 py-3.5">
                           <button
                             type="button"
                             onClick={() => setDetailParticipantId(p.id)}
-                            className="text-left group cursor-pointer"
+                            className="flex items-center gap-3 text-left group cursor-pointer"
                           >
-                            <p
-                              className="text-xs font-extrabold group-hover:underline"
-                              style={{ color: "var(--text-primary)" }}
+                            <span
+                              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[11px] font-extrabold text-white"
+                              style={{ backgroundColor: meta.color }}
                             >
-                              {p.name}
-                            </p>
-                            <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
-                              NIS {p.nis} • {p.proctor}
-                            </p>
+                              {initials || "SW"}
+                            </span>
+                            <div className="min-w-0">
+                              <p
+                                className="truncate text-[13px] font-extrabold group-hover:underline"
+                                style={{ color: "var(--text-primary)" }}
+                              >
+                                {p.name}
+                              </p>
+                              <p className="truncate text-[11px] tabular" style={{ color: "var(--text-muted)" }}>
+                                NIS {p.nis} • {p.proctor}
+                              </p>
+                            </div>
                           </button>
                         </td>
 
-                        <td className="px-4 py-3">
-                          <p className="text-xs font-semibold" style={{ color: "var(--text-primary)" }}>
-                            {p.className}
-                          </p>
-                          <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
-                            {p.room} • {p.session}
-                          </p>
+                        <td className="px-4 py-3.5 whitespace-nowrap">
+                          <div className="flex flex-col items-start gap-1">
+                            <span className="tint-teal rounded-md px-2 py-0.5 text-[11px] font-bold">
+                              {p.className}
+                            </span>
+                            <span className="text-[11px] font-medium" style={{ color: "var(--text-muted)" }}>
+                              Ruang {p.room}
+                            </span>
+                          </div>
                         </td>
 
-                        <td className="px-4 py-3 text-xs font-medium" style={{ color: "var(--text-secondary)" }}>
+                        <td className="px-4 py-3.5 text-xs font-semibold whitespace-nowrap" style={{ color: "var(--text-primary)" }}>
                           {p.subject}
                         </td>
 
-                        <td className="px-4 py-3 w-36">
-                          <div className="flex items-center justify-between text-[11px] font-semibold mb-1">
+                        <td className="px-4 py-3.5 w-40">
+                          <div className="flex items-center justify-between text-[11px] font-bold mb-1.5">
                             <span className="tabular" style={{ color: "var(--text-primary)" }}>
                               {p.answeredCount}/{p.totalQuestions}
                             </span>
-                            <span className="tabular" style={{ color: "var(--text-muted)" }}>
+                            <span className="tabular" style={{ color: meta.color }}>
                               {pct}%
                             </span>
                           </div>
                           <div
-                            className="h-1.5 w-full rounded-full overflow-hidden"
+                            className="h-2 w-full rounded-full overflow-hidden"
                             style={{ backgroundColor: "var(--bg-soft)" }}
                           >
                             <div
-                              className="h-full rounded-full"
+                              className="h-full rounded-full transition-all"
                               style={{ width: `${pct}%`, backgroundColor: meta.color }}
                             />
                           </div>
                         </td>
 
-                        <td className="px-4 py-3 text-xs font-bold tabular" style={{ color: "var(--text-primary)" }}>
-                          {p.status === "selesai" ? "—" : `${p.remainingMinutes} mnt`}
+                        <td className="px-4 py-3.5 text-center whitespace-nowrap">
+                          {p.status === "selesai" ? (
+                            <span className="text-xs" style={{ color: "var(--text-muted)" }}>—</span>
+                          ) : (
+                            <span
+                              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-extrabold tabular"
+                              style={{
+                                backgroundColor: "var(--bg-soft)",
+                                color: p.remainingMinutes <= 15 ? "#D05151" : "var(--text-primary)",
+                              }}
+                            >
+                              {p.remainingMinutes} mnt
+                            </span>
+                          )}
                         </td>
 
-                        <td className="px-4 py-3">
+                        <td className="px-4 py-3.5 text-center whitespace-nowrap">
                           <button
                             type="button"
                             onClick={() => setDetailParticipantId(p.id)}
-                            className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold tabular cursor-pointer"
-                            style={{
-                              backgroundColor:
-                                p.violations.length >= 3
-                                  ? "rgba(208,81,81,0.16)"
-                                  : p.violations.length > 0
-                                    ? "rgba(221,164,88,0.22)"
-                                    : "var(--bg-soft)",
-                              color:
-                                p.violations.length >= 3
-                                  ? "#D05151"
-                                  : p.violations.length > 0
-                                    ? "#B06D1A"
-                                    : "var(--text-muted)",
-                            }}
+                            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold tabular cursor-pointer transition hover:opacity-80 ${
+                              p.violations.length >= 3
+                                ? "tint-coral"
+                                : p.violations.length > 0
+                                  ? "tint-amber"
+                                  : ""
+                            }`}
+                            style={
+                              p.violations.length === 0
+                                ? { backgroundColor: "var(--bg-soft)", color: "var(--text-muted)" }
+                                : undefined
+                            }
                           >
                             {p.violations.length > 0 && <AlertTriangle className="h-3 w-3" />}
                             {p.violations.length}×
                           </button>
                         </td>
 
-                        <td className="px-4 py-3.5">
+                        <td className="px-4 py-3.5 whitespace-nowrap">
                           <div className="flex flex-col items-start gap-1">
                             <span
-                              className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-bold whitespace-nowrap"
-                              style={{ backgroundColor: meta.bgLight, color: meta.color }}
+                              className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold whitespace-nowrap"
+                              style={{
+                                backgroundColor: `color-mix(in srgb, ${meta.color} 16%, transparent)`,
+                                color: meta.color,
+                              }}
                             >
+                              <span
+                                className={`h-1.5 w-1.5 rounded-full ${isUrgent ? "animate-pulse" : ""}`}
+                                style={{ backgroundColor: meta.color }}
+                              />
                               {meta.label}
                             </span>
                             {p.status === "selesai" && p.verificationFlag === "tanpa_verif" && (
@@ -611,11 +646,11 @@ export function PantauUjianView() {
                                 className="inline-flex whitespace-nowrap items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold cursor-pointer transition hover:opacity-80"
                                 style={{
                                   borderColor: "var(--border-subtle)",
-                                  color: "var(--text-secondary)",
+                                  color: "var(--text-primary)",
                                   backgroundColor: "var(--bg-panel)",
                                 }}
                               >
-                                <Clock className="h-3 w-3" /> +Waktu
+                                <Clock className="h-3 w-3 text-[#81B4B5]" /> +Waktu
                               </button>
                             )}
                             {p.status !== "selesai" && p.status !== "belum_masuk" && (
@@ -626,11 +661,11 @@ export function PantauUjianView() {
                                 className="inline-flex whitespace-nowrap items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold cursor-pointer transition hover:opacity-80"
                                 style={{
                                   borderColor: "var(--border-subtle)",
-                                  color: "var(--text-secondary)",
+                                  color: "var(--text-primary)",
                                   backgroundColor: "var(--bg-panel)",
                                 }}
                               >
-                                <RotateCcw className="h-3 w-3" /> Reset
+                                <RotateCcw className="h-3 w-3 text-[#DDA458]" /> Reset
                               </button>
                             )}
                             {canMarkDone && (

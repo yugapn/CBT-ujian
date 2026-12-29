@@ -776,13 +776,21 @@ export default function MasterDataPage() {
         </div>
       </header>
 
-      {/* Strip Tab Navigasi Master Data */}
+      {/* Strip Ikon Navigasi Master Data */}
       <nav
         aria-label="Kategori Master Data"
-        className="grid grid-cols-2 gap-4 rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-4 shadow-[var(--shadow-card)] sm:grid-cols-3 sm:p-5 lg:grid-cols-5"
+        className="flex items-center gap-3 overflow-x-auto no-scrollbar pt-2 pb-2"
       >
         {(Object.keys(TABS) as Tab[]).map((t) => {
           const active = t === tab;
+          const tileColors: Record<Tab, { bg: string; fg: string }> = {
+            kelas: { bg: "#1E4358", fg: "#E1F5F5" },
+            mata_pelajaran: { bg: "#81B4B5", fg: "#112840" },
+            ruangan: { bg: "#CFE8E9", fg: "#1E4358" },
+            guru: { bg: "#0E293D", fg: "#D9EFF0" },
+            siswa: { bg: "#D68583", fg: "#112840" },
+          };
+          const colors = tileColors[t];
           return (
             <button
               key={t}
@@ -790,34 +798,28 @@ export default function MasterDataPage() {
               disabled={busy}
               onClick={() => switchTab(t)}
               aria-pressed={active}
-              className={`relative inline-flex min-h-[72px] min-w-0 items-center justify-center gap-3 rounded-xl border-2 px-3 py-3 text-[18px] font-bold leading-snug cursor-pointer transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--border-input-focus)] disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none ${
-                t === "siswa" ? "col-span-2 sm:col-span-1" : ""
-              } ${
-                active
-                  ? "shadow-md ring-2 ring-[var(--btn-primary-bg)] ring-offset-2 ring-offset-[var(--bg-panel)]"
-                  : "hover:ring-2 hover:ring-[var(--border-input)]"
-              }`}
-              style={
-                active
-                  ? {
-                      backgroundColor: "var(--btn-primary-bg)",
-                      borderColor: "var(--btn-primary-bg)",
-                      color: "var(--btn-primary-text)",
-                    }
-                  : {
-                      backgroundColor: "var(--bg-card)",
-                      borderColor: "var(--border-subtle)",
-                      color: "var(--text-secondary)",
-                    }
-              }
+              className="group relative flex shrink-0 flex-col items-center gap-1.5 px-2.5 pt-2 pb-2 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
             >
-              <TabIcon tab={t} className="h-[24px] w-[24px] shrink-0" />
-              <span>{TABS[t].label}</span>
+              <div
+                className={`flex h-12 w-12 items-center justify-center rounded-2xl transition-transform duration-150 group-hover:-translate-y-0.5 ${
+                  active ? "ring-2 ring-[#D05151] ring-offset-2 ring-offset-[var(--bg-canvas)]" : ""
+                }`}
+                style={{ backgroundColor: colors.bg, color: colors.fg }}
+              >
+                <TabIcon tab={t} className="h-5 w-5" />
+              </div>
+              <span
+                className={`text-xs whitespace-nowrap ${
+                  active ? "font-bold" : "font-medium"
+                }`}
+                style={{
+                  color: active ? "var(--text-primary)" : "var(--text-muted)",
+                }}
+              >
+                {TABS[t].label}
+              </span>
               {active && (
-                <CheckCircle2
-                  aria-hidden="true"
-                  className="absolute right-1.5 top-1.5 h-[18px] w-[18px]"
-                />
+                <span className="absolute bottom-0 left-2.5 right-2.5 h-0.5 rounded-full bg-[#D05151]" />
               )}
             </button>
           );
