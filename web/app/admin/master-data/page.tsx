@@ -4,14 +4,16 @@ import {
   AlertCircle,
   BookOpen,
   Building2,
+  Check,
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Download,
   FileSpreadsheet,
+  FolderKanban,
   GraduationCap,
   KeyRound,
-  Layers,
   Loader2,
   Pencil,
   Plus,
@@ -29,9 +31,11 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as XLSX from "xlsx";
 import { downloadAccountsPdf, type AccountPdfPayload } from "@/lib/account-pdf";
+import { buildMasterDummyDataset } from "@/lib/master-dummy-data";
 import { createClient } from "@/lib/supabase/client";
 
 type GuruMapelLink = { mapel_id: string };
+
 type AkunSummary = {
   id: string;
   email: string;
@@ -39,6 +43,40 @@ type AkunSummary = {
   wajib_ganti_password: boolean;
   perangkat_id: string | null;
 };
+
+type KelasRow = {
+  id: string;
+  nama: string;
+};
+
+type MapelRow = {
+  id: string;
+  nama: string;
+  singkatan: string | null;
+};
+
+type RuanganRow = {
+  id: string;
+  kode: string;
+  nama: string;
+};
+
+type GuruRow = {
+  id: string;
+  nama: string;
+  nip: string | null;
+  akun_id: string | null;
+  guru_mapel: GuruMapelLink[] | null;
+};
+
+type SiswaRow = {
+  id: string;
+  nama: string;
+  nis: string;
+  kelas_id: string | null;
+  akun_id: string | null;
+};
+
 type MasterRow = {
   id: string;
   nama: string;
@@ -50,6 +88,7 @@ type MasterRow = {
   akun_id?: string | null;
   guru_mapel?: GuruMapelLink[] | null;
 };
+
 type FormValues = {
   nama?: string | null;
   singkatan?: string | null;
@@ -58,6 +97,7 @@ type FormValues = {
   nis?: string | null;
   kelas_id?: string | null;
 };
+
 type PreviewRow = {
   nama: string;
   nis: string;
@@ -65,9 +105,17 @@ type PreviewRow = {
   kelas_id?: string;
   salah: string;
 };
+
 type Tab = "kelas" | "mata_pelajaran" | "ruangan" | "guru" | "siswa";
+type AccountFilter = "all" | "active" | "no_account" | "inactive";
 type FieldKey = "nama" | "singkatan" | "kode" | "nip" | "nis";
-type Field = { key: FieldKey; label: string; placeholder: string; optional?: boolean };
+type Field = {
+  key: FieldKey;
+  label: string;
+  placeholder: string;
+  optional?: boolean;
+};
+
 type ConfirmState = {
   title: string;
   message: string;
@@ -85,68 +133,74 @@ const TABS: Record<
     title: string;
     description: string;
     fields: Field[];
-    orderBy: "nama" | "kode";
     searchPlaceholder: string;
+    tileBg: string;
+    tileFg: string;
   }
 > = {
   kelas: {
     label: "Kelas",
     title: "Data Kelas",
-    description: "Kelola daftar rombongan belajar yang terhubung ke siswa dan jadwal ujian.",
+    description: "Rombongan belajar yang terhubung ke data siswa dan matriks jadwal ujian.",
     fields: [{ key: "nama", label: "Nama Kelas", placeholder: "Misal: X RPL 1" }],
-    orderBy: "nama",
     searchPlaceholder: "Cari nama kelas...",
+    tileBg: "#1E4358",
+    tileFg: "#E1F5F5",
   },
   mata_pelajaran: {
     label: "Mapel",
     title: "Mata Pelajaran",
-    description: "Kelola daftar mata pelajaran lengkap beserta singkatan untuk jadwal cetak.",
+    description: "Daftar mata pelajaran beserta singkatan resmi untuk kop jadwal cetak.",
     fields: [
       { key: "nama", label: "Nama Lengkap", placeholder: "Misal: Matematika" },
       { key: "singkatan", label: "Singkatan", placeholder: "Misal: MTK" },
     ],
-    orderBy: "nama",
     searchPlaceholder: "Cari nama atau singkatan mapel...",
+    tileBg: "#81B4B5",
+    tileFg: "#112840",
   },
   ruangan: {
     label: "Ruangan",
     title: "Data Ruangan",
-    description: "Kelola kode dan nama ruang ujian untuk pembagian peserta dan pengawas.",
+    description: "Ruang pelaksanaan ujian untuk pembagian peserta dan jadwal pengawas.",
     fields: [
       { key: "kode", label: "Kode Ruangan", placeholder: "Misal: R-01" },
       { key: "nama", label: "Nama Ruangan", placeholder: "Misal: Lab Komputer 1" },
     ],
-    orderBy: "kode",
     searchPlaceholder: "Cari kode atau nama ruangan...",
+    tileBg: "#CFE8E9",
+    tileFg: "#1E4358",
   },
   guru: {
     label: "Guru",
     title: "Data Guru",
-    description: "Kelola data guru pengampu (1–2 mapel) beserta status akun loginnya.",
+    description: "Guru pengampu (1–2 mapel) sekaligus pengawas ruangan dan kelola akun login.",
     fields: [
       { key: "nip", label: "NIP", placeholder: "Opsional (boleh kosong)", optional: true },
       { key: "nama", label: "Nama Lengkap", placeholder: "Misal: Budi Santoso, S.Pd" },
     ],
-    orderBy: "nama",
     searchPlaceholder: "Cari nama, NIP, mapel, atau email...",
+    tileBg: "#0E293D",
+    tileFg: "#D9EFF0",
   },
   siswa: {
     label: "Siswa",
     title: "Data Siswa",
-    description: "Kelola data peserta didik, impor massal Excel, akun login, dan cetak PDF per kelas.",
+    description: "Peserta ujian per kelas, impor Excel, generate akun login, dan unduh PDF akun.",
     fields: [
       { key: "nama", label: "Nama Lengkap", placeholder: "Misal: Alya Putri Ramadhani" },
       { key: "nis", label: "NIS", placeholder: "Misal: 2025001" },
     ],
-    orderBy: "nama",
     searchPlaceholder: "Cari nama, NIS, kelas, atau email...",
+    tileBg: "#D68583",
+    tileFg: "#112840",
   },
 };
 
 function TabIcon({ tab, className = "h-4 w-4" }: { tab: Tab; className?: string }) {
   switch (tab) {
     case "kelas":
-      return <Layers className={className} />;
+      return <FolderKanban className={className} />;
     case "mata_pelajaran":
       return <BookOpen className={className} />;
     case "ruangan":
@@ -160,7 +214,7 @@ function TabIcon({ tab, className = "h-4 w-4" }: { tab: Tab; className?: string 
 
 function pesan(e: { code?: string; message: string }) {
   if (e.code === "23505") return "Data sudah ada (duplikat).";
-  if (e.code === "23503") return "Tidak bisa dihapus karena masih dipakai data lain.";
+  if (e.code === "23503") return "Tidak bisa dihapus karena masih dipakai oleh jadwal atau ujian.";
   return e.message;
 }
 
@@ -176,34 +230,8 @@ function getInitials(name: string): string {
   return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
 }
 
-async function fetchTabData(tab: Tab) {
-  const db = createClient();
-  const select = tab === "guru" ? "*, guru_mapel(mapel_id)" : "*";
-  const [main, k, m, a] = await Promise.all([
-    db.from(tab).select(select).order(TABS[tab].orderBy),
-    db.from("kelas").select("*").order("nama"),
-    db.from("mata_pelajaran").select("*").order("nama"),
-    tab === "guru" || tab === "siswa"
-      ? db
-          .from("akun")
-          .select("id, email, aktif, wajib_ganti_password, perangkat_id")
-      : Promise.resolve({ data: [], error: null }),
-  ]);
-  const akunMap: Record<string, AkunSummary> = {};
-  for (const item of (a.data as AkunSummary[] | null) ?? []) {
-    akunMap[item.id] = item;
-  }
-  return {
-    rows: (main.data as MasterRow[] | null) ?? [],
-    kelas: (k.data as MasterRow[] | null) ?? [],
-    mapel: (m.data as MasterRow[] | null) ?? [],
-    akunMap,
-    err: main.error || k.error || m.error || a.error,
-  };
-}
-
 const INPUT_CLASS =
-  "w-full rounded-xl border px-3 py-2 text-xs font-medium outline-none transition focus:ring-2 focus:ring-[#81B4B5]";
+  "w-full rounded-xl border px-3.5 py-2.5 text-xs font-medium outline-none transition focus:ring-2 focus:ring-[#81B4B5]";
 const INPUT_STYLE = {
   backgroundColor: "var(--bg-panel)",
   borderColor: "var(--border-subtle)",
@@ -212,18 +240,13 @@ const INPUT_STYLE = {
 
 export default function MasterDataPage() {
   const [tab, setTab] = useState<Tab>("kelas");
-  const [rows, setRows] = useState<MasterRow[]>([]);
-  const [kelas, setKelas] = useState<MasterRow[]>([]);
-  const [mapel, setMapel] = useState<MasterRow[]>([]);
+  const [dummyMode, setDummyMode] = useState(true);
+  const [kelasList, setKelasList] = useState<KelasRow[]>([]);
+  const [mapelList, setMapelList] = useState<MapelRow[]>([]);
+  const [ruanganList, setRuanganList] = useState<RuanganRow[]>([]);
+  const [guruList, setGuruList] = useState<GuruRow[]>([]);
+  const [siswaList, setSiswaList] = useState<SiswaRow[]>([]);
   const [akunMap, setAkunMap] = useState<Record<string, AkunSummary>>({});
-  const [counts, setCounts] = useState<Record<Tab, number>>({
-    kelas: 0,
-    mata_pelajaran: 0,
-    ruangan: 0,
-    guru: 0,
-    siswa: 0,
-  });
-  const [countsLoaded, setCountsLoaded] = useState(false);
 
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -233,6 +256,8 @@ export default function MasterDataPage() {
   // Filter, pencarian & pagination
   const [search, setSearch] = useState("");
   const [kelasFilter, setKelasFilter] = useState("all");
+  const [mapelFilter, setMapelFilter] = useState("all");
+  const [accountFilter, setAccountFilter] = useState<AccountFilter>("all");
   const [page, setPage] = useState(1);
 
   // Modal Tambah/Edit
@@ -240,6 +265,7 @@ export default function MasterDataPage() {
   const [form, setForm] = useState<FormValues>({});
   const [formError, setFormError] = useState("");
   const [mapelIds, setMapelIds] = useState<string[]>([]);
+  const [mapelSearch, setMapelSearch] = useState("");
   const [editId, setEditId] = useState<string | null>(null);
 
   // Modal Import Excel (F-014)
@@ -252,84 +278,63 @@ export default function MasterDataPage() {
   // Modal Konfirmasi
   const [confirmState, setConfirmState] = useState<ConfirmState | null>(null);
 
-  const loadCounts = useCallback(async () => {
+  const loadDummy = useCallback(() => {
+    const ds = buildMasterDummyDataset();
+    setKelasList(ds.kelas);
+    setMapelList(ds.mapel);
+    setRuanganList(ds.ruangan);
+    setGuruList(ds.guru);
+    setSiswaList(ds.siswa);
+    setAkunMap(ds.akunMap);
+    setLoading(false);
+  }, []);
+
+  const loadAll = useCallback(async () => {
     const db = createClient();
-    const [kRes, mRes, rRes, gRes, sRes] = await Promise.all([
-      db.from("kelas").select("id", { count: "exact", head: true }),
-      db.from("mata_pelajaran").select("id", { count: "exact", head: true }),
-      db.from("ruangan").select("id", { count: "exact", head: true }),
-      db.from("guru").select("id", { count: "exact", head: true }),
-      db.from("siswa").select("id", { count: "exact", head: true }),
+    const [kRes, mRes, rRes, gRes, sRes, aRes] = await Promise.all([
+      db.from("kelas").select("id, nama").order("nama"),
+      db.from("mata_pelajaran").select("id, nama, singkatan").order("nama"),
+      db.from("ruangan").select("id, kode, nama").order("kode"),
+      db.from("guru").select("id, nama, nip, akun_id, guru_mapel(mapel_id)").order("nama"),
+      db.from("siswa").select("id, nama, nis, kelas_id, akun_id").order("nama"),
+      db.from("akun").select("id, email, aktif, wajib_ganti_password, perangkat_id"),
     ]);
-    setCounts({
-      kelas: kRes.count ?? 0,
-      mata_pelajaran: mRes.count ?? 0,
-      ruangan: rRes.count ?? 0,
-      guru: gRes.count ?? 0,
-      siswa: sRes.count ?? 0,
-    });
-    setCountsLoaded(true);
-  }, []);
 
-  const load = useCallback(async () => {
-    const res = await fetchTabData(tab);
-    if (res.err) setError(pesan(res.err));
-    setRows(res.rows);
-    setKelas(res.kelas);
-    setMapel(res.mapel);
-    setAkunMap(res.akunMap);
-    void loadCounts();
-  }, [tab, loadCounts]);
+    const firstErr =
+      kRes.error || mRes.error || rRes.error || gRes.error || sRes.error || aRes.error;
+    if (firstErr) {
+      setError(pesan(firstErr));
+    }
 
-  useEffect(() => {
-    let active = true;
-    const db = createClient();
-    Promise.all([
-      db.from("kelas").select("id", { count: "exact", head: true }),
-      db.from("mata_pelajaran").select("id", { count: "exact", head: true }),
-      db.from("ruangan").select("id", { count: "exact", head: true }),
-      db.from("guru").select("id", { count: "exact", head: true }),
-      db.from("siswa").select("id", { count: "exact", head: true }),
-    ]).then(([kRes, mRes, rRes, gRes, sRes]) => {
-      if (!active) return;
-      setCounts({
-        kelas: kRes.count ?? 0,
-        mata_pelajaran: mRes.count ?? 0,
-        ruangan: rRes.count ?? 0,
-        guru: gRes.count ?? 0,
-        siswa: sRes.count ?? 0,
-      });
-      setCountsLoaded(true);
-    });
-    return () => {
-      active = false;
-    };
+    setKelasList((kRes.data as KelasRow[] | null) ?? []);
+    setMapelList((mRes.data as MapelRow[] | null) ?? []);
+    setRuanganList((rRes.data as RuanganRow[] | null) ?? []);
+    setGuruList((gRes.data as GuruRow[] | null) ?? []);
+    setSiswaList((sRes.data as SiswaRow[] | null) ?? []);
+
+    const nextAkun: Record<string, AkunSummary> = {};
+    for (const item of (aRes.data as AkunSummary[] | null) ?? []) {
+      nextAkun[item.id] = item;
+    }
+    setAkunMap(nextAkun);
+    setLoading(false);
   }, []);
 
   useEffect(() => {
-    let active = true;
-    fetchTabData(tab).then((res) => {
-      if (!active) return;
-      if (res.err) setError(pesan(res.err));
-      setRows(res.rows);
-      setKelas(res.kelas);
-      setMapel(res.mapel);
-      setAkunMap(res.akunMap);
-      setLoading(false);
-    });
-    return () => {
-      active = false;
-    };
-  }, [tab]);
+    if (dummyMode) {
+      loadDummy();
+    } else {
+      setLoading(true);
+      void loadAll();
+    }
+  }, [dummyMode, loadDummy, loadAll]);
 
-  // Auto-hilangkan notifikasi sukses
   useEffect(() => {
     if (!notice) return;
     const timer = window.setTimeout(() => setNotice(""), 4500);
     return () => window.clearTimeout(timer);
   }, [notice]);
 
-  // Tutup modal dengan Escape
   useEffect(() => {
     if (!formOpen && !importOpen && !confirmState) return;
     const onKey = (e: KeyboardEvent) => {
@@ -347,6 +352,7 @@ export default function MasterDataPage() {
     setForm({});
     setFormError("");
     setMapelIds([]);
+    setMapelSearch("");
     setEditId(null);
   }
 
@@ -359,8 +365,9 @@ export default function MasterDataPage() {
 
   function openCreateModal() {
     setEditId(null);
-    setForm({});
-    setMapelIds([]);
+    setForm(tab === "siswa" && kelasFilter !== "all" ? { kelas_id: kelasFilter } : {});
+    setMapelIds(tab === "guru" && mapelFilter !== "all" ? [mapelFilter] : []);
+    setMapelSearch("");
     setFormError("");
     setFormOpen(true);
   }
@@ -376,16 +383,19 @@ export default function MasterDataPage() {
       kelas_id: r.kelas_id,
     });
     setMapelIds((r.guru_mapel ?? []).map((g) => g.mapel_id));
+    setMapelSearch("");
     setFormError("");
     setFormOpen(true);
   }
 
-  function switchTab(nextTab: Tab) {
-    if (nextTab === tab) return;
-    setLoading(true);
-    setRows([]);
+  function switchTab(
+    nextTab: Tab,
+    opts?: { kelasId?: string; mapelId?: string }
+  ) {
     setSearch("");
-    setKelasFilter("all");
+    setKelasFilter(opts?.kelasId ?? "all");
+    setMapelFilter(opts?.mapelId ?? "all");
+    setAccountFilter("all");
     setPage(1);
     setError("");
     setNotice("");
@@ -417,7 +427,9 @@ export default function MasterDataPage() {
     } catch (e) {
       setError(pesan(e as { code?: string; message: string }));
     }
-    await load();
+    if (!dummyMode) {
+      await loadAll();
+    }
     setBusy(false);
     return ok;
   }
@@ -433,7 +445,7 @@ export default function MasterDataPage() {
         setFormError(`${f.label} wajib diisi.`);
         return;
       }
-      values[f.key] = v || null;
+      values[f.key] = f.key === "singkatan" || f.key === "kode" ? (v ? v.toUpperCase() : null) : v || null;
     }
     if (tab === "siswa") {
       if (!form.kelas_id) {
@@ -451,6 +463,64 @@ export default function MasterDataPage() {
     setError("");
     setNotice("");
     try {
+      const label = TABS[tab].label;
+      if (dummyMode) {
+        const id = editId ?? `dm-local-${Date.now()}`;
+        if (tab === "kelas") {
+          const item: KelasRow = { id, nama: values.nama ?? "" };
+          setKelasList((prev) =>
+            editId ? prev.map((x) => (x.id === id ? item : x)) : [...prev, item]
+          );
+        } else if (tab === "mata_pelajaran") {
+          const item: MapelRow = {
+            id,
+            nama: values.nama ?? "",
+            singkatan: values.singkatan ?? null,
+          };
+          setMapelList((prev) =>
+            editId ? prev.map((x) => (x.id === id ? item : x)) : [...prev, item]
+          );
+        } else if (tab === "ruangan") {
+          const item: RuanganRow = {
+            id,
+            kode: values.kode ?? "",
+            nama: values.nama ?? "",
+          };
+          setRuanganList((prev) =>
+            editId ? prev.map((x) => (x.id === id ? item : x)) : [...prev, item]
+          );
+        } else if (tab === "guru") {
+          const existing = guruList.find((x) => x.id === id);
+          const item: GuruRow = {
+            id,
+            nama: values.nama ?? "",
+            nip: values.nip ?? null,
+            akun_id: existing?.akun_id ?? null,
+            guru_mapel: mapelIds.map((mapel_id) => ({ mapel_id })),
+          };
+          setGuruList((prev) =>
+            editId ? prev.map((x) => (x.id === id ? item : x)) : [...prev, item]
+          );
+        } else if (tab === "siswa") {
+          const existing = siswaList.find((x) => x.id === id);
+          const item: SiswaRow = {
+            id,
+            nama: values.nama ?? "",
+            nis: values.nis ?? "",
+            kelas_id: values.kelas_id ?? null,
+            akun_id: existing?.akun_id ?? null,
+          };
+          setSiswaList((prev) =>
+            editId ? prev.map((x) => (x.id === id ? item : x)) : [...prev, item]
+          );
+        }
+        setNotice(
+          `${label} ${editId ? "diperbarui" : "ditambahkan"} (mode preview dummy, tidak disimpan ke Supabase).`
+        );
+        closeFormModal();
+        return;
+      }
+
       const db = createClient();
       const sid = await sekolahId();
       const query = editId
@@ -482,10 +552,9 @@ export default function MasterDataPage() {
         }
       }
 
-      const label = TABS[tab].label;
       setNotice(editId ? `${label} berhasil diperbarui.` : `${label} berhasil ditambahkan.`);
       closeFormModal();
-      await load();
+      await loadAll();
     } catch (err) {
       setFormError(pesan(err as { code?: string; message: string }));
     } finally {
@@ -495,25 +564,57 @@ export default function MasterDataPage() {
 
   function requestDelete(r: MasterRow) {
     const label = tab === "ruangan" && r.kode ? `${r.kode} — ${r.nama}` : r.nama;
+    const hasLinkedAccount = (tab === "guru" || tab === "siswa") && Boolean(r.akun_id);
     setConfirmState({
       title: `Hapus ${TABS[tab].label}?`,
-      message: `Data "${label}" akan dihapus permanen. Tindakan ini tidak dapat dibatalkan jika tidak sedang dipakai oleh data lain.`,
+      message: `Data "${label}"${hasLinkedAccount ? " beserta akun loginnya" : ""} akan dihapus permanen dari database sekolah. Tindakan ini ditolak otomatis jika data sedang terhubung ke jadwal atau ujian.`,
       confirmLabel: "Ya, Hapus",
       tone: "danger",
       onConfirm: async () => {
+        if (dummyMode) {
+          if (tab === "kelas") setKelasList((prev) => prev.filter((x) => x.id !== r.id));
+          else if (tab === "mata_pelajaran")
+            setMapelList((prev) => prev.filter((x) => x.id !== r.id));
+          else if (tab === "ruangan")
+            setRuanganList((prev) => prev.filter((x) => x.id !== r.id));
+          else if (tab === "guru") setGuruList((prev) => prev.filter((x) => x.id !== r.id));
+          else if (tab === "siswa") setSiswaList((prev) => prev.filter((x) => x.id !== r.id));
+          if (r.akun_id) {
+            const aid = r.akun_id;
+            setAkunMap((prev) => {
+              const next = { ...prev };
+              delete next[aid];
+              return next;
+            });
+          }
+          return `${label} dihapus dari preview dummy (Supabase tidak disentuh).`;
+        }
+
         const db = createClient();
+        const linkedAkunId = r.akun_id;
         if (tab === "guru") {
           const { error: delErr } = await db.from("guru_mapel").delete().eq("guru_id", r.id);
           if (delErr) throw delErr;
         }
         const { error: err } = await db.from(tab).delete().eq("id", r.id);
         if (err) throw err;
+
+        if ((tab === "guru" || tab === "siswa") && linkedAkunId) {
+          const res = await fetch(`/api/admin/accounts/${linkedAkunId}`, {
+            method: "DELETE",
+          });
+          if (res.ok) {
+            return `${label} beserta akun loginnya berhasil dihapus.`;
+          }
+          if (res.status === 503) {
+            return `${label} berhasil dihapus (akun Auth belum ikut terhapus karena SUPABASE_SECRET_KEY belum diatur).`;
+          }
+        }
         return `${label} berhasil dihapus.`;
       },
     });
   }
 
-  // F-014: baca Excel, tampilkan pratinjau tabel dan tandai baris error merah
   async function readExcel(file: File) {
     setImportError("");
     setImportFileName(file.name);
@@ -537,20 +638,15 @@ export default function MasterDataPage() {
       return;
     }
 
-    const { data: existing, error: err } = await createClient().from("siswa").select("nis");
-    if (err) {
-      setImportError(pesan(err));
-      return;
-    }
-    const used = new Set((existing ?? []).map((s) => String(s.nis).trim()));
+    const used = new Set(siswaList.map((s) => String(s.nis).trim()));
     const mapped: PreviewRow[] = data.map((d) => {
       const nama = getCellValue(d, "nama");
       const nis = getCellValue(d, "nis");
       const namaKelas = getCellValue(d, "kelas");
-      const k = kelas.find((x) => x.nama.trim().toLowerCase() === namaKelas.toLowerCase());
+      const k = kelasList.find((x) => x.nama.trim().toLowerCase() === namaKelas.toLowerCase());
       let salah = "";
       if (!nama || !nis || !namaKelas) salah = "Ada kolom kosong";
-      else if (!k) salah = "Kelas tidak ada";
+      else if (!k) salah = "Kelas tidak ada di Data Kelas";
       else if (used.has(nis)) salah = "NIS duplikat";
       if (nis) used.add(nis);
       return { nama, nis, namaKelas, kelas_id: k?.id, salah };
@@ -565,6 +661,21 @@ export default function MasterDataPage() {
     setError("");
     setNotice("");
     try {
+      if (dummyMode) {
+        const added: SiswaRow[] = preview.map((p, idx) => ({
+          id: `dm-imp-${Date.now()}-${idx}`,
+          nama: p.nama,
+          nis: p.nis,
+          kelas_id: p.kelas_id ?? null,
+          akun_id: null,
+        }));
+        setSiswaList((prev) => [...prev, ...added]);
+        const count = added.length;
+        closeImportModal();
+        setNotice(`${count} siswa diimpor ke preview dummy (Supabase tidak disentuh).`);
+        return;
+      }
+
       const sekolah_id = await sekolahId();
       const { error: err } = await createClient()
         .from("siswa")
@@ -580,7 +691,7 @@ export default function MasterDataPage() {
       const count = preview.length;
       closeImportModal();
       setNotice(`${count} siswa berhasil diimpor dari Excel.`);
-      await load();
+      await loadAll();
     } catch (e) {
       setImportError(pesan(e as { code?: string; message: string }));
     } finally {
@@ -594,22 +705,130 @@ export default function MasterDataPage() {
       book,
       XLSX.utils.aoa_to_sheet([
         ["Nama", "NIS", "Kelas"],
-        ["Contoh Siswa", "2025001", kelas[0]?.nama ?? "X RPL 1"],
+        ["Contoh Siswa", "2025001", kelasList[0]?.nama ?? "X RPL 1"],
       ]),
       "Siswa"
     );
     XLSX.writeFile(book, "template-siswa.xlsx");
   }
 
+  const rows: MasterRow[] = useMemo(() => {
+    switch (tab) {
+      case "kelas":
+        return kelasList;
+      case "mata_pelajaran":
+        return mapelList;
+      case "ruangan":
+        return ruanganList;
+      case "guru":
+        return guruList;
+      case "siswa":
+        return siswaList;
+    }
+  }, [tab, kelasList, mapelList, ruanganList, guruList, siswaList]);
+
+  // Lookup relasi lintas tab (jumlah siswa per kelas & daftar guru per mapel)
+  const kelasById = useMemo(
+    () => new Map(kelasList.map((k) => [k.id, k.nama])),
+    [kelasList]
+  );
+  const mapelById = useMemo(
+    () => new Map(mapelList.map((m) => [m.id, m])),
+    [mapelList]
+  );
+  const siswaCountByKelas = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const s of siswaList) {
+      if (s.kelas_id) m.set(s.kelas_id, (m.get(s.kelas_id) ?? 0) + 1);
+    }
+    return m;
+  }, [siswaList]);
+  const teachersByMapel = useMemo(() => {
+    const m = new Map<string, string[]>();
+    for (const g of guruList) {
+      for (const link of g.guru_mapel ?? []) {
+        const arr = m.get(link.mapel_id) ?? [];
+        arr.push(g.nama);
+        m.set(link.mapel_id, arr);
+      }
+    }
+    return m;
+  }, [guruList]);
+
+  const isAccountTab = tab === "guru" || tab === "siswa";
+  const noAccountCount = isAccountTab ? rows.filter((r) => !r.akun_id).length : 0;
+  const hasAccountCount = isAccountTab ? rows.length - noAccountCount : 0;
+  const unstaffedMapelCount = useMemo(
+    () => mapelList.filter((m) => (teachersByMapel.get(m.id)?.length ?? 0) === 0).length,
+    [mapelList, teachersByMapel]
+  );
+
   function requestGenerateAccounts() {
-    if (tab !== "guru" && tab !== "siswa") return;
-    if (noAccountCount === 0) return;
+    if (!isAccountTab || noAccountCount === 0) return;
     setConfirmState({
       title: `Generate Akun ${TABS[tab].label}?`,
       message: `Sistem akan membuat akun login baru untuk ${noAccountCount} ${TABS[tab].label.toLowerCase()} yang belum memiliki akun dengan password bawaan. Pengguna wajib mengganti password saat login pertama.`,
       confirmLabel: `Generate ${noAccountCount} Akun`,
       tone: "primary",
       onConfirm: async () => {
+        if (dummyMode) {
+          const domain = tab === "siswa" ? "smk.belajar.id" : "guru.smk.id";
+          const nextAkun = { ...akunMap };
+          let created = 0;
+          if (tab === "guru") {
+            setGuruList((prev) =>
+              prev.map((g) => {
+                if (g.akun_id) return g;
+                created += 1;
+                const aid = `dm-gen-g-${Date.now()}-${created}`;
+                const words = g.nama
+                  .split(",")[0]
+                  .toLowerCase()
+                  .replace(/[^a-z\s]/g, "")
+                  .trim()
+                  .split(/\s+/)
+                  .filter((w) => w.length > 2);
+                const prefix =
+                  words.length >= 2 ? `${words[0]}.${words[1]}` : words[0] ?? "guru";
+                nextAkun[aid] = {
+                  id: aid,
+                  email: `${prefix}${10 + created}@${domain}`,
+                  aktif: true,
+                  wajib_ganti_password: true,
+                  perangkat_id: null,
+                };
+                return { ...g, akun_id: aid };
+              })
+            );
+          } else {
+            setSiswaList((prev) =>
+              prev.map((s) => {
+                if (s.akun_id) return s;
+                created += 1;
+                const aid = `dm-gen-s-${Date.now()}-${created}`;
+                const words = s.nama
+                  .toLowerCase()
+                  .replace(/[^a-z\s]/g, "")
+                  .trim()
+                  .split(/\s+/)
+                  .filter(Boolean);
+                const prefix =
+                  words.length >= 2 ? `${words[0]}.${words[1]}` : words[0] ?? "siswa";
+                nextAkun[aid] = {
+                  id: aid,
+                  email: `${prefix}${10 + created}@${domain}`,
+                  aktif: true,
+                  wajib_ganti_password: true,
+                  perangkat_id: null,
+                };
+                return { ...s, akun_id: aid };
+              })
+            );
+          }
+          setAkunMap(nextAkun);
+          return `Berhasil generate ${created} akun ${TABS[tab].label.toLowerCase()} (mode preview dummy).`;
+        }
+
         const res = await fetch("/api/admin/accounts/generate", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -639,8 +858,53 @@ export default function MasterDataPage() {
   }
 
   async function downloadPdfAccounts() {
-    if (tab !== "guru" && tab !== "siswa") return;
+    if (!isAccountTab) return;
     await run(async () => {
+      if (dummyMode) {
+        const pdfRows =
+          tab === "siswa"
+            ? siswaList
+                .filter((s) => s.akun_id && akunMap[s.akun_id])
+                .map((s) => {
+                  const a = akunMap[s.akun_id!];
+                  return {
+                    name: s.nama,
+                    group: (s.kelas_id && kelasById.get(s.kelas_id)) || "Tanpa Kelas",
+                    email: a.email,
+                    status: a.aktif ? "Aktif" : "Nonaktif",
+                    mustChangePassword: a.wajib_ganti_password,
+                  };
+                })
+            : guruList
+                .filter((g) => g.akun_id && akunMap[g.akun_id])
+                .map((g) => {
+                  const a = akunMap[g.akun_id!];
+                  const mList = (g.guru_mapel ?? [])
+                    .map((gm) => mapelById.get(gm.mapel_id)?.singkatan)
+                    .filter(Boolean)
+                    .join(", ");
+                  return {
+                    name: g.nama,
+                    group: mList || "Guru",
+                    email: a.email,
+                    status: a.aktif ? "Aktif" : "Nonaktif",
+                    mustChangePassword: a.wajib_ganti_password,
+                  };
+                });
+        if (pdfRows.length === 0) {
+          throw new Error(`Belum ada akun ${TABS[tab].label.toLowerCase()} yang bisa diunduh.`);
+        }
+        await downloadAccountsPdf({
+          type: tab,
+          schoolName: "SMK NEGERI 1 NUSANTARA",
+          schoolAddress: "Jl. Pendidikan No. 1, Kota Nusantara",
+          academicYear: "2026/2027",
+          defaultPassword: "SaksiUjian2026",
+          rows: pdfRows,
+        });
+        return `PDF akun preview dummy diunduh (${pdfRows.length} akun).`;
+      }
+
       const res = await fetch(`/api/admin/accounts/pdf-data?type=${tab}`, {
         cache: "no-store",
       });
@@ -653,7 +917,7 @@ export default function MasterDataPage() {
       if (!payload.rows || payload.rows.length === 0) {
         throw new Error(`Belum ada akun ${TABS[tab].label.toLowerCase()} yang bisa diunduh.`);
       }
-      downloadAccountsPdf(payload);
+      await downloadAccountsPdf(payload);
       return `PDF akun ${TABS[tab].label.toLowerCase()} berhasil diunduh (${payload.rows.length} akun).`;
     });
   }
@@ -667,6 +931,14 @@ export default function MasterDataPage() {
       confirmLabel: nextAktif ? "Ya, Aktifkan" : "Ya, Nonaktifkan",
       tone: nextAktif ? "primary" : "danger",
       onConfirm: async () => {
+        if (dummyMode && r.akun_id) {
+          const aid = r.akun_id;
+          setAkunMap((prev) => ({
+            ...prev,
+            [aid]: { ...prev[aid], aktif: nextAktif },
+          }));
+          return `Akun ${r.nama} di${nextAktif ? "aktifkan" : "nonaktifkan"} (preview dummy).`;
+        }
         const res = await fetch(`/api/admin/accounts/${r.akun_id}`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
@@ -687,6 +959,14 @@ export default function MasterDataPage() {
       confirmLabel: "Ya, Reset Password",
       tone: "warning",
       onConfirm: async () => {
+        if (dummyMode && r.akun_id) {
+          const aid = r.akun_id;
+          setAkunMap((prev) => ({
+            ...prev,
+            [aid]: { ...prev[aid], wajib_ganti_password: true },
+          }));
+          return `Password ${r.nama} direset ke bawaan (preview dummy).`;
+        }
         const res = await fetch(`/api/admin/accounts/${r.akun_id}`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
@@ -707,6 +987,14 @@ export default function MasterDataPage() {
       confirmLabel: "Ya, Reset Sesi",
       tone: "warning",
       onConfirm: async () => {
+        if (dummyMode && r.akun_id) {
+          const aid = r.akun_id;
+          setAkunMap((prev) => ({
+            ...prev,
+            [aid]: { ...prev[aid], perangkat_id: null },
+          }));
+          return `Ikatan perangkat HP ${r.nama} dilepas (preview dummy).`;
+        }
         const res = await fetch(`/api/admin/accounts/${r.akun_id}/reset-session`, {
           method: "POST",
         });
@@ -724,16 +1012,24 @@ export default function MasterDataPage() {
     await run(fn);
   }
 
-  // Lookup map cepat
-  const kelasById = useMemo(() => new Map(kelas.map((k) => [k.id, k.nama])), [kelas]);
-  const mapelById = useMemo(() => new Map(mapel.map((m) => [m.id, m.singkatan ?? m.nama])), [mapel]);
-
-  // Filter & pencarian
   const filteredRows = useMemo(() => {
     const q = search.trim().toLowerCase();
     return rows.filter((r) => {
       if (tab === "siswa" && kelasFilter !== "all" && r.kelas_id !== kelasFilter) {
         return false;
+      }
+      if (
+        tab === "guru" &&
+        mapelFilter !== "all" &&
+        !(r.guru_mapel ?? []).some((gm) => gm.mapel_id === mapelFilter)
+      ) {
+        return false;
+      }
+      if (isAccountTab && accountFilter !== "all") {
+        const akun = r.akun_id ? akunMap[r.akun_id] : undefined;
+        if (accountFilter === "no_account" && r.akun_id) return false;
+        if (accountFilter === "active" && (!r.akun_id || akun?.aktif === false)) return false;
+        if (accountFilter === "inactive" && (!r.akun_id || akun?.aktif !== false)) return false;
       }
       if (!q) return true;
       const hay: string[] = [r.nama];
@@ -743,12 +1039,30 @@ export default function MasterDataPage() {
       if (r.nis) hay.push(r.nis);
       if (tab === "siswa" && r.kelas_id) hay.push(kelasById.get(r.kelas_id) ?? "");
       if (tab === "guru" && r.guru_mapel) {
-        r.guru_mapel.forEach((gm) => hay.push(mapelById.get(gm.mapel_id) ?? ""));
+        r.guru_mapel.forEach((gm) => {
+          const m = mapelById.get(gm.mapel_id);
+          if (m) hay.push(m.nama, m.singkatan ?? "");
+        });
+      }
+      if (tab === "mata_pelajaran") {
+        (teachersByMapel.get(r.id) ?? []).forEach((t) => hay.push(t));
       }
       if (r.akun_id && akunMap[r.akun_id]) hay.push(akunMap[r.akun_id].email);
       return hay.some((v) => v.toLowerCase().includes(q));
     });
-  }, [rows, search, tab, kelasFilter, kelasById, mapelById, akunMap]);
+  }, [
+    rows,
+    search,
+    tab,
+    kelasFilter,
+    mapelFilter,
+    isAccountTab,
+    accountFilter,
+    akunMap,
+    kelasById,
+    mapelById,
+    teachersByMapel,
+  ]);
 
   const totalPages = Math.max(1, Math.ceil(filteredRows.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
@@ -757,14 +1071,8 @@ export default function MasterDataPage() {
 
   const errorCount = preview.filter((p) => p.salah).length;
   const validCount = preview.length - errorCount;
-  const noAccountCount =
-    tab === "guru" || tab === "siswa" ? rows.filter((r) => !r.akun_id).length : 0;
-  const hasAccountCount =
-    tab === "guru" || tab === "siswa" ? rows.length - noAccountCount : 0;
   const activeMeta = TABS[tab];
-  const isAccountTab = tab === "guru" || tab === "siswa";
 
-  // Nomor halaman ringkas
   const pageNumbers = useMemo(() => {
     const nums: number[] = [];
     const maxButtons = 5;
@@ -775,73 +1083,103 @@ export default function MasterDataPage() {
     return nums;
   }, [safePage, totalPages]);
 
-  const kpiTint: Record<Tab, string> = {
-    kelas: "tint-amber",
-    mata_pelajaran: "tint-teal",
-    ruangan: "tint-teal",
-    guru: "tint-emerald",
-    siswa: "tint-teal",
-  };
+  const tableColSpan =
+    tab === "kelas"
+      ? 4
+      : tab === "ruangan"
+        ? 4
+        : 5;
 
   return (
     <div className="flex flex-col gap-5 min-w-0">
-      {/* Animasi tipis scoped khusus halaman Master Data */}
-      <style>{`
-        @keyframes mdFadeSlide {
-          from { opacity: 0; transform: translateY(4px); }
-          to { opacity: 1; transform: translateY(0); }
-        }
-        @keyframes mdBackdropIn {
-          from { opacity: 0; }
-          to { opacity: 1; }
-        }
-        @keyframes mdModalIn {
-          from { opacity: 0; transform: translateY(8px) scale(0.98); }
-          to { opacity: 1; transform: translateY(0) scale(1); }
-        }
-        .md-panel-enter {
-          animation: mdFadeSlide 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
-        }
-        .md-backdrop-enter {
-          animation: mdBackdropIn 0.15s ease-out both;
-        }
-        .md-modal-enter {
-          animation: mdModalIn 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
-        }
-        @media (prefers-reduced-motion: reduce) {
-          .md-panel-enter, .md-backdrop-enter, .md-modal-enter { animation: none; }
-        }
-      `}</style>
+      {/* 1. Baris Atas: Strip Ikon Kategori + Aksi Utama */}
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <nav
+          aria-label="Kategori Master Data"
+          className="flex items-center gap-3 overflow-x-auto no-scrollbar py-2 px-1"
+        >
+          {(Object.keys(TABS) as Tab[]).map((t) => {
+            const active = t === tab;
+            const meta = TABS[t];
+            return (
+              <button
+                key={t}
+                type="button"
+                disabled={busy}
+                onClick={() => switchTab(t)}
+                aria-pressed={active}
+                className="group relative flex shrink-0 flex-col items-center gap-1.5 px-2.5 pt-2.5 pb-2 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <div
+                  className={`flex h-12 w-12 items-center justify-center rounded-2xl transition-transform duration-150 group-hover:-translate-y-0.5 ${
+                    active
+                      ? "ring-2 ring-[#D05151] ring-offset-2 ring-offset-[var(--bg-canvas)]"
+                      : ""
+                  }`}
+                  style={{ backgroundColor: meta.tileBg, color: meta.tileFg }}
+                >
+                  <TabIcon tab={t} className="h-5 w-5" />
+                </div>
+                <span
+                  className={`text-xs whitespace-nowrap ${
+                    active ? "font-extrabold" : "font-medium"
+                  }`}
+                  style={{
+                    color: active ? "var(--text-primary)" : "var(--text-muted)",
+                  }}
+                >
+                  {meta.label}
+                </span>
+                {active && (
+                  <span className="absolute bottom-0 left-2.5 right-2.5 h-0.5 rounded-full bg-[#D05151]" />
+                )}
+              </button>
+            );
+          })}
+        </nav>
 
-      {/* 1. Banner Atas — persis pola banner Dashboard Utama */}
-      <section className="summary-banner p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4">
-        <div className="space-y-1.5 min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="tint-teal inline-flex rounded-full px-3 py-0.5 text-[11px] font-bold">
-              Master Data Sekolah
-            </span>
-          </div>
-          <h2
-            className="text-xl sm:text-2xl font-extrabold tracking-tight truncate"
-            style={{ color: "var(--text-primary)" }}
-          >
-            {activeMeta.title}
-          </h2>
-          <p className="text-xs sm:text-sm" style={{ color: "var(--text-secondary)" }}>
-            {activeMeta.description}
-          </p>
-        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {tab === "siswa" && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                setImportError("");
+                setImportOpen(true);
+              }}
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl border px-3.5 text-xs font-semibold cursor-pointer transition hover:opacity-85 disabled:cursor-not-allowed disabled:opacity-50"
+              style={{
+                backgroundColor: "var(--bg-card)",
+                borderColor: "var(--border-subtle)",
+                color: "var(--text-primary)",
+              }}
+            >
+              <FileSpreadsheet className="h-3.5 w-3.5 text-[#5EC2B4]" />
+              <span>Import Excel</span>
+            </button>
+          )}
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          <button
-            type="button"
-            onClick={openCreateModal}
-            disabled={busy}
-            className="btn-coral inline-flex items-center gap-2 px-5 py-2.5 text-xs disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            <Plus className="h-4 w-4" />
-            Tambah {activeMeta.label}
-          </button>
+          {isAccountTab && (
+            <button
+              type="button"
+              disabled={busy || hasAccountCount === 0}
+              onClick={downloadPdfAccounts}
+              title={
+                tab === "siswa"
+                  ? "Unduh PDF akun siswa (1 halaman per kelas)"
+                  : "Unduh PDF akun guru"
+              }
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl border px-3.5 text-xs font-semibold cursor-pointer transition hover:opacity-85 disabled:cursor-not-allowed disabled:opacity-45"
+              style={{
+                backgroundColor: "var(--bg-card)",
+                borderColor: "var(--border-subtle)",
+                color: "var(--text-primary)",
+              }}
+            >
+              <Download className="h-3.5 w-3.5 text-[#D05151]" />
+              <span>{tab === "siswa" ? "PDF Per Kelas" : "Unduh PDF Akun"}</span>
+            </button>
+          )}
 
           {isAccountTab && (
             <button
@@ -853,109 +1191,32 @@ export default function MasterDataPage() {
                   ? `Semua ${activeMeta.label.toLowerCase()} sudah memiliki akun`
                   : `Buat akun login untuk ${noAccountCount} ${activeMeta.label.toLowerCase()}`
               }
-              className="btn-primary inline-flex items-center gap-2 px-5 py-2.5 text-xs disabled:cursor-not-allowed disabled:opacity-50"
+              className="btn-primary inline-flex h-9 items-center gap-1.5 rounded-xl px-3.5 text-xs disabled:cursor-not-allowed disabled:opacity-45"
             >
-              <Sparkles className="h-4 w-4" />
+              <Sparkles className="h-3.5 w-3.5" />
               Generate Akun ({noAccountCount})
             </button>
           )}
+
+          <button
+            type="button"
+            onClick={openCreateModal}
+            disabled={busy}
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl px-4 text-xs font-bold text-white transition hover:opacity-90 cursor-pointer whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-50"
+            style={{ backgroundColor: "#D05151" }}
+          >
+            <Plus className="h-4 w-4" />
+            Tambah {activeMeta.label}
+          </button>
         </div>
-      </section>
+      </div>
 
-      {/* 2. Baris 5 Kartu Statistik Kecil — persis pola KPI Dashboard Utama */}
-      <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5">
-        {(Object.keys(TABS) as Tab[]).map((t) => {
-          const isActive = t === tab;
-          return (
-            <button
-              key={t}
-              type="button"
-              disabled={busy}
-              onClick={() => switchTab(t)}
-              className={`surface-card group flex items-center gap-3.5 p-4 text-left transition-transform duration-150 hover:-translate-y-0.5 cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 ${
-                isActive ? "ring-1.5 ring-[#D05151]" : ""
-              }`}
-            >
-              <div
-                className={`${kpiTint[t]} flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl`}
-              >
-                <TabIcon tab={t} className="h-5 w-5" />
-              </div>
-              <div className="min-w-0">
-                <p
-                  className="text-2xl font-extrabold leading-none tabular"
-                  style={{ color: "var(--text-primary)" }}
-                >
-                  {countsLoaded ? counts[t] : "–"}
-                </p>
-                <p
-                  className="mt-1 text-xs font-medium truncate"
-                  style={{ color: "var(--text-muted)" }}
-                >
-                  {TABS[t].label}
-                </p>
-              </div>
-            </button>
-          );
-        })}
-      </section>
-
-      {/* 3. Strip Ikon Navigasi Master Data (desain final Refky — tidak diubah) */}
-      <nav
-        aria-label="Kategori Master Data"
-        className="flex items-center gap-3 overflow-x-auto no-scrollbar pt-2 pb-2"
-      >
-        {(Object.keys(TABS) as Tab[]).map((t) => {
-          const active = t === tab;
-          const tileColors: Record<Tab, { bg: string; fg: string }> = {
-            kelas: { bg: "#1E4358", fg: "#E1F5F5" },
-            mata_pelajaran: { bg: "#81B4B5", fg: "#112840" },
-            ruangan: { bg: "#CFE8E9", fg: "#1E4358" },
-            guru: { bg: "#0E293D", fg: "#D9EFF0" },
-            siswa: { bg: "#D68583", fg: "#112840" },
-          };
-          const colors = tileColors[t];
-          return (
-            <button
-              key={t}
-              type="button"
-              disabled={busy}
-              onClick={() => switchTab(t)}
-              aria-pressed={active}
-              className="group relative flex shrink-0 flex-col items-center gap-1.5 px-2.5 pt-2 pb-2 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              <div
-                className={`flex h-12 w-12 items-center justify-center rounded-2xl transition-transform duration-150 group-hover:-translate-y-0.5 ${
-                  active ? "ring-2 ring-[#D05151] ring-offset-2 ring-offset-[var(--bg-canvas)]" : ""
-                }`}
-                style={{ backgroundColor: colors.bg, color: colors.fg }}
-              >
-                <TabIcon tab={t} className="h-5 w-5" />
-              </div>
-              <span
-                className={`text-xs whitespace-nowrap ${
-                  active ? "font-bold" : "font-medium"
-                }`}
-                style={{
-                  color: active ? "var(--text-primary)" : "var(--text-muted)",
-                }}
-              >
-                {TABS[t].label}
-              </span>
-              {active && (
-                <span className="absolute bottom-0 left-2.5 right-2.5 h-0.5 rounded-full bg-[#D05151]" />
-              )}
-            </button>
-          );
-        })}
-      </nav>
-
-      {/* Notifikasi Berhasil / Gagal */}
+      {/* Notifikasi Error / Sukses */}
       {error && (
         <div
           role="alert"
-          className="md-panel-enter tint-coral flex items-center justify-between gap-2.5 rounded-2xl border px-4 py-3 text-xs font-semibold"
-          style={{ borderColor: "rgba(208, 81, 81, 0.35)" }}
+          className="tint-coral flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-xs font-semibold"
+          style={{ borderColor: "rgba(208, 81, 81, 0.45)" }}
         >
           <div className="flex min-w-0 items-center gap-2.5">
             <AlertCircle className="h-4 w-4 shrink-0" />
@@ -964,10 +1225,9 @@ export default function MasterDataPage() {
           <button
             type="button"
             onClick={() => setError("")}
-            aria-label="Tutup pesan error"
-            className="shrink-0 rounded-lg p-1 cursor-pointer hover:bg-black/5"
+            className="shrink-0 underline cursor-pointer"
           >
-            <X className="h-3.5 w-3.5" />
+            Tutup
           </button>
         </div>
       )}
@@ -975,8 +1235,8 @@ export default function MasterDataPage() {
       {notice && (
         <div
           role="status"
-          className="md-panel-enter tint-emerald flex items-center justify-between gap-2.5 rounded-2xl border px-4 py-3 text-xs font-semibold"
-          style={{ borderColor: "rgba(129, 180, 181, 0.45)" }}
+          className="tint-emerald flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-xs font-semibold"
+          style={{ borderColor: "rgba(94, 194, 180, 0.45)" }}
         >
           <div className="flex min-w-0 items-center gap-2.5">
             <CheckCircle2 className="h-4 w-4 shrink-0" />
@@ -985,88 +1245,111 @@ export default function MasterDataPage() {
           <button
             type="button"
             onClick={() => setNotice("")}
-            aria-label="Tutup notifikasi"
-            className="shrink-0 rounded-lg p-1 cursor-pointer hover:bg-black/5"
+            className="shrink-0 underline cursor-pointer"
           >
-            <X className="h-3.5 w-3.5" />
+            Tutup
           </button>
         </div>
       )}
 
-      {/* 4. Kartu Putih Utama (Header + Pencarian + Toolbar + Tabel + Pagination) — persis gaya Dashboard */}
-      <section key={tab} className="md-panel-enter surface-card p-5 sm:p-6 flex flex-col gap-4 min-w-0">
-        {/* Header Kartu (mirip "Ujian Aktif / Terdekat" & "Aktivitas Terbaru") */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className={`${kpiTint[tab]} flex h-9 w-9 shrink-0 items-center justify-center rounded-xl`}>
-              <TabIcon tab={tab} className="h-4 w-4" />
-            </div>
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <h3
-                  className="text-sm font-extrabold"
-                  style={{ color: "var(--text-primary)" }}
-                >
-                  Daftar {activeMeta.label}
-                </h3>
-                {isAccountTab && !loading && (
-                  <>
-                    <span className="tint-emerald inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold tabular">
-                      <UserCheck className="h-2.5 w-2.5" />
-                      {hasAccountCount} aktif akun
-                    </span>
-                    <span className="tint-amber inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold tabular">
-                      <UserPlus className="h-2.5 w-2.5" />
-                      {noAccountCount} belum punya
-                    </span>
-                  </>
-                )}
-              </div>
-              <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
-                Total {loading ? "…" : rows.length} data terdaftar
-                {filteredRows.length !== rows.length && !loading
-                  ? ` • ${filteredRows.length} cocok dengan filter`
-                  : ""}
-              </p>
-            </div>
-          </div>
+      {/* 2. Baris Judul + Pencarian & Filter (1 baris seimbang kiri-kanan) */}
+      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2 min-w-0">
+          <h2
+            className="text-base sm:text-lg font-extrabold tracking-tight whitespace-nowrap"
+            style={{ color: "var(--text-primary)" }}
+          >
+            {activeMeta.title}
+          </h2>
+          <span className="tint-teal rounded-full px-2.5 py-0.5 text-[11px] font-bold tabular whitespace-nowrap">
+            {loading ? "…" : `${rows.length} data`}
+          </span>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              setPage(1);
+              setKelasFilter("all");
+              setMapelFilter("all");
+              setAccountFilter("all");
+              setError("");
+              setNotice("");
+              setDummyMode((prev) => !prev);
+            }}
+            title="Klik untuk beralih antara data dummy lokal dan data asli Supabase"
+            className={`${dummyMode ? "tint-amber" : "tint-emerald"} inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-bold cursor-pointer transition hover:opacity-85 whitespace-nowrap`}
+          >
+            <span
+              className="h-1.5 w-1.5 rounded-full"
+              style={{ backgroundColor: dummyMode ? "#DDA458" : "#5EC2B4" }}
+            />
+            {dummyMode ? "Mode Dummy (Klik ke Data Asli)" : "Data Asli (Klik ke Dummy)"}
+          </button>
+          {isAccountTab && !loading && (
+            <>
+              <span className="tint-emerald inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold tabular whitespace-nowrap">
+                <UserCheck className="h-3 w-3" />
+                {hasAccountCount} punya akun
+              </span>
+              {noAccountCount > 0 && (
+                <span className="tint-amber inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold tabular whitespace-nowrap">
+                  <UserPlus className="h-3 w-3" />
+                  {noAccountCount} belum punya
+                </span>
+              )}
+            </>
+          )}
+          {tab === "mata_pelajaran" && !loading && unstaffedMapelCount > 0 && (
+            <span className="tint-amber inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold tabular whitespace-nowrap">
+              <AlertCircle className="h-3 w-3" />
+              {unstaffedMapelCount} belum ada guru
+            </span>
+          )}
+        </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative flex w-48 sm:w-56 items-center">
-              <Search
-                className="pointer-events-none absolute left-3 h-3.5 w-3.5"
-                style={{ color: "var(--text-muted)" }}
-              />
-              <input
-                id="md-search"
-                type="text"
-                value={search}
-                onChange={(e) => {
-                  setSearch(e.target.value);
+        <div className="flex flex-wrap items-center gap-2">
+          <div
+            className="flex h-9 w-56 sm:w-64 items-center gap-2.5 rounded-xl border px-3 transition focus-within:ring-2 focus-within:ring-[#81B4B5]"
+            style={{
+              backgroundColor: "var(--bg-card)",
+              borderColor: "var(--border-subtle)",
+            }}
+          >
+            <Search
+              className="h-3.5 w-3.5 shrink-0"
+              style={{ color: "var(--text-muted)" }}
+            />
+            <input
+              id="md-search"
+              type="text"
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
+              placeholder={activeMeta.searchPlaceholder}
+              aria-label="Cari data"
+              className="w-full min-w-0 bg-transparent text-xs font-medium outline-none"
+              style={{ color: "var(--text-primary)" }}
+            />
+            {search && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearch("");
                   setPage(1);
                 }}
-                placeholder={activeMeta.searchPlaceholder}
-                aria-label="Cari data"
-                className="h-8 w-full rounded-xl border pl-8 pr-7 text-xs outline-none transition focus:ring-2 focus:ring-[#81B4B5]"
-                style={INPUT_STYLE}
-              />
-              {search && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSearch("");
-                    setPage(1);
-                  }}
-                  aria-label="Hapus pencarian"
-                  className="absolute right-2 rounded-md p-0.5 cursor-pointer hover:bg-black/5"
-                  style={{ color: "var(--text-muted)" }}
-                >
-                  <X className="h-3 w-3" />
-                </button>
-              )}
-            </div>
+                aria-label="Hapus pencarian"
+                className="shrink-0 rounded-md p-0.5 cursor-pointer"
+                style={{ color: "var(--text-muted)" }}
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
 
-            {tab === "siswa" && (
+          {tab === "siswa" && (
+            <div className="relative inline-flex items-center">
               <select
                 id="md-kelas-filter"
                 aria-label="Filter kelas"
@@ -1075,480 +1358,712 @@ export default function MasterDataPage() {
                   setKelasFilter(e.target.value);
                   setPage(1);
                 }}
-                className="h-8 rounded-xl border px-2.5 text-xs font-semibold outline-none cursor-pointer focus:ring-2 focus:ring-[#81B4B5]"
-                style={INPUT_STYLE}
-              >
-                <option value="all">Semua Kelas ({rows.length})</option>
-                {kelas.map((k) => {
-                  const count = rows.filter((r) => r.kelas_id === k.id).length;
-                  return (
-                    <option key={k.id} value={k.id}>
-                      {k.nama} ({count})
-                    </option>
-                  );
-                })}
-              </select>
-            )}
-
-            {tab === "siswa" && (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => {
-                  setImportError("");
-                  setImportOpen(true);
-                }}
-                className="inline-flex h-8 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold cursor-pointer transition hover:opacity-85 disabled:cursor-not-allowed disabled:opacity-50"
-                style={{
-                  backgroundColor: "var(--bg-panel)",
-                  borderColor: "var(--border-subtle)",
-                  color: "var(--text-primary)",
-                }}
-              >
-                <FileSpreadsheet className="h-3.5 w-3.5 text-[#81B4B5]" />
-                <span>Import Excel</span>
-              </button>
-            )}
-
-            {isAccountTab && (
-              <button
-                type="button"
-                disabled={busy || hasAccountCount === 0}
-                onClick={downloadPdfAccounts}
-                title={
-                  tab === "siswa"
-                    ? "Unduh PDF akun siswa (1 halaman per kelas)"
-                    : "Unduh PDF akun guru"
-                }
-                className="inline-flex h-8 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold cursor-pointer transition hover:opacity-85 disabled:cursor-not-allowed disabled:opacity-50"
-                style={{
-                  backgroundColor: "var(--bg-panel)",
-                  borderColor: "var(--border-subtle)",
-                  color: "var(--text-primary)",
-                }}
-              >
-                <Download className="h-3.5 w-3.5 text-[#D05151]" />
-                <span>{tab === "siswa" ? "PDF Per Kelas" : "Unduh PDF"}</span>
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* Isi Kartu: Loading / Empty State / Tabel */}
-        {loading ? (
-          <div className="flex flex-col items-center justify-center gap-2 py-10 text-center">
-            <Loader2 className="h-5 w-5 animate-spin text-[#81B4B5]" />
-            <p className="text-xs" style={{ color: "var(--text-muted)" }}>
-              Memuat {activeMeta.title.toLowerCase()}...
-            </p>
-          </div>
-        ) : filteredRows.length === 0 ? (
-          <div
-            className="rounded-2xl border border-dashed p-8 text-center space-y-3"
-            style={{
-              backgroundColor: "var(--bg-panel)",
-              borderColor: "var(--border-subtle)",
-            }}
-          >
-            <div className="mx-auto flex h-9 w-9 items-center justify-center rounded-xl" style={{ color: "var(--text-muted)" }}>
-              <TabIcon tab={tab} className="h-7 w-7" />
-            </div>
-            <div className="space-y-1">
-              <p className="text-sm font-bold" style={{ color: "var(--text-primary)" }}>
-                {rows.length === 0
-                  ? `Belum ada ${activeMeta.title.toLowerCase()}`
-                  : "Data tidak ditemukan"}
-              </p>
-              <p className="text-xs" style={{ color: "var(--text-muted)" }}>
-                {rows.length === 0
-                  ? `Klik "+ Tambah ${activeMeta.label}"${tab === "siswa" ? " atau Import Excel" : ""} untuk mulai mengisi data.`
-                  : "Coba ubah kata kunci pencarian atau reset filter kelas."}
-              </p>
-            </div>
-            {rows.length === 0 ? (
-              <button
-                type="button"
-                onClick={openCreateModal}
-                className="btn-coral inline-flex items-center gap-2 px-4 py-2 text-xs"
-              >
-                <Plus className="h-4 w-4" />
-                Tambah {activeMeta.label} Pertama
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => {
-                  setSearch("");
-                  setKelasFilter("all");
-                  setPage(1);
-                }}
-                className="inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-1.5 text-xs font-semibold cursor-pointer"
+                className="h-9 appearance-none rounded-xl border pl-3 pr-8 text-xs font-semibold outline-none cursor-pointer focus:ring-2 focus:ring-[#81B4B5]"
                 style={{
                   backgroundColor: "var(--bg-card)",
                   borderColor: "var(--border-subtle)",
-                  color: "var(--text-secondary)",
+                  color: "var(--text-primary)",
                 }}
               >
-                Reset Filter
-              </button>
-            )}
+                <option value="all">Semua Kelas ({siswaList.length})</option>
+                {kelasList.map((k) => (
+                  <option key={k.id} value={k.id}>
+                    {k.nama} ({siswaCountByKelas.get(k.id) ?? 0})
+                  </option>
+                ))}
+              </select>
+              <ChevronDown
+                className="pointer-events-none absolute right-2.5 h-3.5 w-3.5"
+                style={{ color: "var(--text-muted)" }}
+              />
+            </div>
+          )}
+
+          {tab === "guru" && (
+            <div className="relative inline-flex items-center">
+              <select
+                id="md-mapel-filter"
+                aria-label="Filter mata pelajaran"
+                value={mapelFilter}
+                onChange={(e) => {
+                  setMapelFilter(e.target.value);
+                  setPage(1);
+                }}
+                className="h-9 appearance-none rounded-xl border pl-3 pr-8 text-xs font-semibold outline-none cursor-pointer focus:ring-2 focus:ring-[#81B4B5]"
+                style={{
+                  backgroundColor: "var(--bg-card)",
+                  borderColor: "var(--border-subtle)",
+                  color: "var(--text-primary)",
+                }}
+              >
+                <option value="all">Semua Mapel ({guruList.length})</option>
+                {mapelList.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.singkatan || m.nama} ({teachersByMapel.get(m.id)?.length ?? 0})
+                  </option>
+                ))}
+              </select>
+              <ChevronDown
+                className="pointer-events-none absolute right-2.5 h-3.5 w-3.5"
+                style={{ color: "var(--text-muted)" }}
+              />
+            </div>
+          )}
+
+          {isAccountTab && (
+            <div className="relative inline-flex items-center">
+              <select
+                id="md-account-filter"
+                aria-label="Filter status akun"
+                value={accountFilter}
+                onChange={(e) => {
+                  setAccountFilter(e.target.value as AccountFilter);
+                  setPage(1);
+                }}
+                className="h-9 appearance-none rounded-xl border pl-3 pr-8 text-xs font-semibold outline-none cursor-pointer focus:ring-2 focus:ring-[#81B4B5]"
+                style={{
+                  backgroundColor: "var(--bg-card)",
+                  borderColor: "var(--border-subtle)",
+                  color: "var(--text-primary)",
+                }}
+              >
+                <option value="all">Semua Status Akun</option>
+                <option value="active">Akun Aktif</option>
+                <option value="no_account">Belum Punya Akun</option>
+                <option value="inactive">Akun Nonaktif</option>
+              </select>
+              <ChevronDown
+                className="pointer-events-none absolute right-2.5 h-3.5 w-3.5"
+                style={{ color: "var(--text-muted)" }}
+              />
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* 3. Tabel Utama Edge-to-Edge (selaras Kelola Ujian, Pantau Ujian & Laporan — tanpa kotak dalam kotak) */}
+      <section className="surface-card overflow-hidden">
+        {loading ? (
+          <div className="flex flex-col items-center justify-center gap-2.5 py-14 text-center">
+            <Loader2 className="h-6 w-6 animate-spin text-[#81B4B5]" />
+            <p className="text-xs font-medium" style={{ color: "var(--text-muted)" }}>
+              Memuat {activeMeta.title.toLowerCase()} dari database...
+            </p>
           </div>
         ) : (
           <>
-            <div
-              className="overflow-x-auto rounded-xl border"
-              style={{ borderColor: "var(--divider)" }}
-            >
-              <table className="w-full min-w-[580px] border-collapse text-left text-xs">
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[680px] border-collapse text-left text-xs">
                 <thead>
-                  <tr
-                    className="text-[11px] font-bold uppercase tracking-wider"
-                    style={{
-                      backgroundColor: "var(--bg-soft)",
-                      color: "var(--text-muted)",
-                    }}
-                  >
-                    <th className="w-11 px-3 py-2.5 text-center">No</th>
-                    {tab === "ruangan" && <th className="w-24 px-3 py-2.5">Kode</th>}
-                    <th className="px-3 py-2.5">
-                      {tab === "kelas"
-                        ? "Nama Kelas"
-                        : tab === "mata_pelajaran"
-                          ? "Mata Pelajaran"
-                          : tab === "ruangan"
-                            ? "Nama Ruangan"
-                            : "Nama"}
+                  <tr className="thead-nilai text-[11px] font-bold uppercase tracking-wider">
+                    <th scope="col" className="w-14 px-4 py-3.5 text-center whitespace-nowrap">
+                      No
                     </th>
-                    {tab === "mata_pelajaran" && (
-                      <th className="w-32 px-3 py-2.5">Singkatan</th>
+
+                    {tab === "kelas" && (
+                      <>
+                        <th scope="col" className="px-4 py-3.5 whitespace-nowrap">
+                          Nama Kelas
+                        </th>
+                        <th scope="col" className="px-4 py-3.5 whitespace-nowrap">
+                          Jumlah Siswa
+                        </th>
+                      </>
                     )}
+
+                    {tab === "mata_pelajaran" && (
+                      <>
+                        <th scope="col" className="px-4 py-3.5 whitespace-nowrap">
+                          Mata Pelajaran
+                        </th>
+                        <th scope="col" className="w-36 px-4 py-3.5 whitespace-nowrap">
+                          Singkatan
+                        </th>
+                        <th scope="col" className="px-4 py-3.5 whitespace-nowrap">
+                          Guru Pengampu
+                        </th>
+                      </>
+                    )}
+
+                    {tab === "ruangan" && (
+                      <>
+                        <th scope="col" className="w-40 px-4 py-3.5 whitespace-nowrap">
+                          Kode Ruangan
+                        </th>
+                        <th scope="col" className="px-4 py-3.5 whitespace-nowrap">
+                          Nama Ruangan
+                        </th>
+                      </>
+                    )}
+
                     {tab === "guru" && (
                       <>
-                        <th className="w-36 px-3 py-2.5">NIP</th>
-                        <th className="px-3 py-2.5">Mapel</th>
+                        <th scope="col" className="px-4 py-3.5 whitespace-nowrap">
+                          Guru &amp; NIP
+                        </th>
+                        <th scope="col" className="px-4 py-3.5 whitespace-nowrap">
+                          Mapel Diampu
+                        </th>
+                        <th scope="col" className="px-4 py-3.5 whitespace-nowrap">
+                          Akun Login &amp; Status
+                        </th>
                       </>
                     )}
+
                     {tab === "siswa" && (
                       <>
-                        <th className="w-28 px-3 py-2.5">NIS</th>
-                        <th className="w-28 px-3 py-2.5">Kelas</th>
+                        <th scope="col" className="px-4 py-3.5 whitespace-nowrap">
+                          Nama Siswa &amp; NIS
+                        </th>
+                        <th scope="col" className="w-36 px-4 py-3.5 whitespace-nowrap">
+                          Kelas
+                        </th>
+                        <th scope="col" className="px-4 py-3.5 whitespace-nowrap">
+                          Akun Login &amp; Status
+                        </th>
                       </>
                     )}
-                    {isAccountTab && <th className="px-3 py-2.5">Akun &amp; Status</th>}
-                    <th className="w-32 px-3 py-2.5 text-right">Aksi</th>
+
+                    <th scope="col" className="w-52 px-4 py-3.5 text-right whitespace-nowrap">
+                      Aksi
+                    </th>
                   </tr>
                 </thead>
-                <tbody className="divide-y" style={{ borderColor: "var(--divider)" }}>
-                  {pageRows.map((r, idx) => {
-                    const akun = r.akun_id ? akunMap[r.akun_id] : undefined;
-                    const rowNum = startIdx + idx + 1;
-                    const guruMapels =
-                      tab === "guru"
-                        ? (r.guru_mapel ?? [])
-                            .map((g) => mapelById.get(g.mapel_id))
-                            .filter((v): v is string => Boolean(v))
-                        : [];
 
-                    return (
-                      <tr
-                        key={r.id}
-                        className="transition-colors hover:bg-[#81B4B5]/10"
-                        style={{ borderColor: "var(--divider)" }}
+                <tbody>
+                  {filteredRows.length === 0 ? (
+                    <tr>
+                      <td
+                        colSpan={tableColSpan}
+                        className="px-4 py-14 text-center"
                       >
-                        <td
-                          className="px-3 py-2 text-center font-medium tabular"
-                          style={{ color: "var(--text-muted)" }}
-                        >
-                          {rowNum}
-                        </td>
-
-                        {tab === "ruangan" && (
-                          <td className="px-3 py-2 whitespace-nowrap">
-                            <span className="tint-teal inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold tabular">
-                              {r.kode || "-"}
-                            </span>
-                          </td>
-                        )}
-
-                        <td className="px-3 py-2">
-                          <div className="flex items-center gap-2 min-w-0">
-                            {isAccountTab && (
-                              <span
-                                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[9px] font-extrabold text-white"
+                        <div className="mx-auto max-w-sm space-y-2.5">
+                          <div
+                            className="mx-auto flex h-10 w-10 items-center justify-center rounded-2xl"
+                            style={{
+                              backgroundColor: "var(--bg-soft)",
+                              color: "var(--text-muted)",
+                            }}
+                          >
+                            <TabIcon tab={tab} className="h-5 w-5" />
+                          </div>
+                          <p
+                            className="text-sm font-bold"
+                            style={{ color: "var(--text-primary)" }}
+                          >
+                            {rows.length === 0
+                              ? `Belum ada ${activeMeta.title.toLowerCase()}`
+                              : "Tidak ada data yang cocok dengan filter"}
+                          </p>
+                          <p className="text-xs" style={{ color: "var(--text-muted)" }}>
+                            {rows.length === 0
+                              ? `Tambahkan ${activeMeta.label.toLowerCase()} pertama${tab === "siswa" ? " atau impor dari file Excel" : ""} untuk mulai menyiapkan data ujian.`
+                              : "Ubah kata kunci pencarian atau setel ulang filter di atas."}
+                          </p>
+                          <div className="pt-1">
+                            {rows.length === 0 ? (
+                              <button
+                                type="button"
+                                onClick={openCreateModal}
+                                className="btn-coral inline-flex items-center gap-1.5 px-4 py-2 text-xs"
+                              >
+                                <Plus className="h-3.5 w-3.5" />
+                                Tambah {activeMeta.label} Pertama
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSearch("");
+                                  setKelasFilter("all");
+                                  setMapelFilter("all");
+                                  setAccountFilter("all");
+                                  setPage(1);
+                                }}
+                                className="inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-1.5 text-xs font-semibold cursor-pointer"
                                 style={{
-                                  backgroundColor:
-                                    tab === "guru" ? "#1E4358" : "#81B4B5",
+                                  backgroundColor: "var(--bg-panel)",
+                                  borderColor: "var(--border-subtle)",
+                                  color: "var(--text-secondary)",
                                 }}
                               >
-                                {getInitials(r.nama)}
-                              </span>
+                                Reset Filter
+                              </button>
                             )}
-                            <span
-                              className="font-semibold truncate"
-                              style={{ color: "var(--text-primary)" }}
-                            >
-                              {r.nama}
-                            </span>
                           </div>
-                        </td>
+                        </div>
+                      </td>
+                    </tr>
+                  ) : (
+                    pageRows.map((r, idx) => {
+                      const rowNum = startIdx + idx + 1;
+                      const akun = r.akun_id ? akunMap[r.akun_id] : undefined;
+                      const siswaCount = tab === "kelas" ? siswaCountByKelas.get(r.id) ?? 0 : 0;
+                      const subjectTeachers =
+                        tab === "mata_pelajaran" ? teachersByMapel.get(r.id) ?? [] : [];
+                      const guruMapelItems =
+                        tab === "guru"
+                          ? (r.guru_mapel ?? [])
+                              .map((gm) => mapelById.get(gm.mapel_id))
+                              .filter((v): v is MapelRow => Boolean(v))
+                          : [];
 
-                        {tab === "mata_pelajaran" && (
-                          <td className="px-3 py-2 whitespace-nowrap">
-                            <span className="tint-teal inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold">
-                              {r.singkatan || "-"}
-                            </span>
+                      // Warna aksen strip kiri selaras Kelola Ujian & Pantau Ujian
+                      let stripeColor = "#81B4B5";
+                      if (isAccountTab) {
+                        if (!r.akun_id) stripeColor = "#DDA458";
+                        else if (akun?.aktif === false) stripeColor = "#D05151";
+                        else stripeColor = "#5EC2B4";
+                      } else if (tab === "mata_pelajaran" && subjectTeachers.length === 0) {
+                        stripeColor = "#DDA458";
+                      } else if (tab === "kelas" && siswaCount === 0) {
+                        stripeColor = "#DDA458";
+                      }
+
+                      return (
+                        <tr
+                          key={r.id}
+                          className="border-t transition-colors hover:bg-[#81B4B5]/[0.07]"
+                          style={{ borderColor: "var(--divider)" }}
+                        >
+                          <td
+                            className="px-4 py-3.5 text-center text-xs font-bold tabular"
+                            style={{
+                              borderLeft: `3px solid ${stripeColor}`,
+                              color: "var(--text-muted)",
+                            }}
+                          >
+                            {rowNum}
                           </td>
-                        )}
 
-                        {tab === "guru" && (
-                          <>
-                            <td
-                              className="px-3 py-2 tabular whitespace-nowrap"
-                              style={{ color: "var(--text-secondary)" }}
-                            >
-                              {r.nip || <span style={{ color: "var(--text-muted)" }}>—</span>}
-                            </td>
-                            <td className="px-3 py-2">
-                              <div className="flex flex-wrap gap-1">
-                                {guruMapels.length > 0 ? (
-                                  guruMapels.map((singkatan) => (
-                                    <span
-                                      key={singkatan}
-                                      className="tint-teal inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold"
-                                    >
-                                      {singkatan}
-                                    </span>
-                                  ))
+                          {/* Kolom Tab KELAS */}
+                          {tab === "kelas" && (
+                            <>
+                              <td className="px-4 py-3.5">
+                                <div className="flex items-center gap-2.5">
+                                  <span className="tint-teal flex h-8 w-8 shrink-0 items-center justify-center rounded-xl">
+                                    <FolderKanban className="h-4 w-4" />
+                                  </span>
+                                  <span
+                                    className="text-[13px] font-extrabold"
+                                    style={{ color: "var(--text-primary)" }}
+                                  >
+                                    {r.nama}
+                                  </span>
+                                </div>
+                              </td>
+                              <td className="px-4 py-3.5 whitespace-nowrap">
+                                {siswaCount > 0 ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => switchTab("siswa", { kelasId: r.id })}
+                                    title="Klik untuk melihat daftar siswa di kelas ini"
+                                    className="tint-teal inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-bold tabular cursor-pointer transition hover:opacity-80"
+                                  >
+                                    <Users className="h-3 w-3" />
+                                    {siswaCount} Siswa
+                                  </button>
                                 ) : (
-                                  <span style={{ color: "var(--text-muted)" }}>—</span>
+                                  <span className="tint-amber inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold">
+                                    Belum ada siswa
+                                  </span>
                                 )}
-                              </div>
-                            </td>
-                          </>
-                        )}
+                              </td>
+                            </>
+                          )}
 
-                        {tab === "siswa" && (
-                          <>
-                            <td
-                              className="px-3 py-2 tabular whitespace-nowrap"
-                              style={{ color: "var(--text-secondary)" }}
-                            >
-                              {r.nis || "-"}
-                            </td>
-                            <td className="px-3 py-2 whitespace-nowrap">
-                              <span className="tint-teal inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold">
-                                {(r.kelas_id && kelasById.get(r.kelas_id)) || "Tanpa kelas"}
-                              </span>
-                            </td>
-                          </>
-                        )}
+                          {/* Kolom Tab MAPEL */}
+                          {tab === "mata_pelajaran" && (
+                            <>
+                              <td className="px-4 py-3.5">
+                                <div className="flex items-center gap-2.5">
+                                  <span className="tint-teal flex h-8 w-8 shrink-0 items-center justify-center rounded-xl">
+                                    <BookOpen className="h-4 w-4" />
+                                  </span>
+                                  <span
+                                    className="text-[13px] font-extrabold"
+                                    style={{ color: "var(--text-primary)" }}
+                                  >
+                                    {r.nama}
+                                  </span>
+                                </div>
+                              </td>
+                              <td className="px-4 py-3.5 whitespace-nowrap">
+                                <span className="tint-teal inline-flex rounded-lg px-2.5 py-1 text-[11px] font-extrabold tracking-wide">
+                                  {r.singkatan || "—"}
+                                </span>
+                              </td>
+                              <td className="px-4 py-3.5">
+                                {subjectTeachers.length > 0 ? (
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    {subjectTeachers.map((tName) => (
+                                      <span
+                                        key={tName}
+                                        className="tint-emerald inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold"
+                                      >
+                                        <GraduationCap className="h-3 w-3" />
+                                        {tName}
+                                      </span>
+                                    ))}
+                                  </div>
+                                ) : (
+                                  <span className="tint-amber inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-bold">
+                                    <AlertCircle className="h-3 w-3" />
+                                    Belum ada guru pengampu
+                                  </span>
+                                )}
+                              </td>
+                            </>
+                          )}
 
-                        {isAccountTab && (
-                          <td className="px-3 py-2">
-                            <div className="flex flex-wrap items-center gap-1.5">
+                          {/* Kolom Tab RUANGAN */}
+                          {tab === "ruangan" && (
+                            <>
+                              <td className="px-4 py-3.5 whitespace-nowrap">
+                                <span className="tint-teal inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-extrabold tabular">
+                                  <Building2 className="h-3.5 w-3.5" />
+                                  {r.kode || "—"}
+                                </span>
+                              </td>
+                              <td className="px-4 py-3.5">
+                                <span
+                                  className="text-[13px] font-extrabold"
+                                  style={{ color: "var(--text-primary)" }}
+                                >
+                                  {r.nama}
+                                </span>
+                              </td>
+                            </>
+                          )}
+
+                          {/* Kolom Tab GURU */}
+                          {tab === "guru" && (
+                            <>
+                              <td className="px-4 py-3.5">
+                                <div className="flex items-center gap-3 min-w-0">
+                                  <span
+                                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[11px] font-extrabold text-white"
+                                    style={{ backgroundColor: "#1E4358" }}
+                                  >
+                                    {getInitials(r.nama)}
+                                  </span>
+                                  <div className="min-w-0">
+                                    <p
+                                      className="truncate text-[13px] font-extrabold"
+                                      style={{ color: "var(--text-primary)" }}
+                                    >
+                                      {r.nama}
+                                    </p>
+                                    <p
+                                      className="truncate text-[11px] tabular"
+                                      style={{ color: "var(--text-muted)" }}
+                                    >
+                                      {r.nip ? `NIP ${r.nip}` : "NIP belum diisi"}
+                                    </p>
+                                  </div>
+                                </div>
+                              </td>
+                              <td className="px-4 py-3.5">
+                                <div className="flex flex-wrap gap-1.5">
+                                  {guruMapelItems.length > 0 ? (
+                                    guruMapelItems.map((m) => (
+                                      <span
+                                        key={m.id}
+                                        title={m.nama}
+                                        className="tint-teal inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-bold"
+                                      >
+                                        <BookOpen className="h-3 w-3" />
+                                        {m.singkatan || m.nama}
+                                      </span>
+                                    ))
+                                  ) : (
+                                    <span style={{ color: "var(--text-muted)" }}>—</span>
+                                  )}
+                                </div>
+                              </td>
+                            </>
+                          )}
+
+                          {/* Kolom Tab SISWA */}
+                          {tab === "siswa" && (
+                            <>
+                              <td className="px-4 py-3.5">
+                                <div className="flex items-center gap-3 min-w-0">
+                                  <span
+                                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[11px] font-extrabold text-white"
+                                    style={{ backgroundColor: "#2F7A7D" }}
+                                  >
+                                    {getInitials(r.nama)}
+                                  </span>
+                                  <div className="min-w-0">
+                                    <p
+                                      className="truncate text-[13px] font-extrabold"
+                                      style={{ color: "var(--text-primary)" }}
+                                    >
+                                      {r.nama}
+                                    </p>
+                                    <p
+                                      className="truncate text-[11px] tabular"
+                                      style={{ color: "var(--text-muted)" }}
+                                    >
+                                      NIS {r.nis || "—"}
+                                    </p>
+                                  </div>
+                                </div>
+                              </td>
+                              <td className="px-4 py-3.5 whitespace-nowrap">
+                                <span className="tint-teal inline-flex rounded-lg px-2.5 py-1 text-[11px] font-bold">
+                                  {(r.kelas_id && kelasById.get(r.kelas_id)) || "Tanpa Kelas"}
+                                </span>
+                              </td>
+                            </>
+                          )}
+
+                          {/* Kolom Akun Login & Status (Guru & Siswa) */}
+                          {isAccountTab && (
+                            <td className="px-4 py-3.5">
                               {!r.akun_id ? (
-                                <span className="tint-amber inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold whitespace-nowrap">
+                                <span className="tint-amber inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold whitespace-nowrap">
+                                  <span
+                                    className="h-1.5 w-1.5 rounded-full"
+                                    style={{ backgroundColor: "#DDA458" }}
+                                  />
                                   Belum punya akun
                                 </span>
-                              ) : akun?.aktif === false ? (
-                                <span className="tint-coral inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold whitespace-nowrap">
-                                  Nonaktif
-                                </span>
                               ) : (
-                                <span className="tint-emerald inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold whitespace-nowrap">
-                                  Aktif
-                                </span>
-                              )}
-                              {akun?.perangkat_id && (
-                                <span
-                                  className="tint-teal inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-bold whitespace-nowrap"
-                                  title="Akun sedang terikat pada satu perangkat HP"
-                                >
-                                  <Smartphone className="h-2.5 w-2.5" />
-                                  Terikat HP
-                                </span>
-                              )}
-                              {akun?.email && (
-                                <span
-                                  className="text-[11px] truncate max-w-[180px]"
-                                  style={{ color: "var(--text-muted)" }}
-                                  title={akun.email}
-                                >
-                                  {akun.email}
-                                </span>
-                              )}
-                            </div>
-                          </td>
-                        )}
+                                <div className="space-y-1">
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    {akun?.aktif === false ? (
+                                      <span className="tint-coral inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-bold whitespace-nowrap">
+                                        <span
+                                          className="h-1.5 w-1.5 rounded-full"
+                                          style={{ backgroundColor: "#D05151" }}
+                                        />
+                                        Nonaktif
+                                      </span>
+                                    ) : (
+                                      <span className="tint-emerald inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-bold whitespace-nowrap">
+                                        <span
+                                          className="h-1.5 w-1.5 rounded-full"
+                                          style={{ backgroundColor: "#5EC2B4" }}
+                                        />
+                                        Aktif
+                                      </span>
+                                    )}
 
-                        <td className="px-3 py-2 whitespace-nowrap">
-                          <div className="flex items-center justify-end gap-1">
-                            {isAccountTab && r.akun_id && akun && (
-                              <>
-                                <button
-                                  type="button"
-                                  disabled={busy}
-                                  onClick={() => requestToggleActive(r, !akun.aktif)}
-                                  title={akun.aktif ? "Nonaktifkan akun" : "Aktifkan akun"}
-                                  aria-label={akun.aktif ? "Nonaktifkan akun" : "Aktifkan akun"}
-                                  className={`${akun.aktif ? "tint-coral" : "tint-emerald"} inline-flex h-7 w-7 items-center justify-center rounded-lg cursor-pointer transition hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-40`}
-                                >
-                                  {akun.aktif ? (
-                                    <UserX className="h-3.5 w-3.5" />
-                                  ) : (
-                                    <UserCheck className="h-3.5 w-3.5" />
+                                    {akun?.wajib_ganti_password && (
+                                      <span
+                                        className="tint-amber inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold whitespace-nowrap"
+                                        title="Pengguna wajib mengganti password saat login pertama"
+                                      >
+                                        Sandi awal
+                                      </span>
+                                    )}
+
+                                    {akun?.perangkat_id && (
+                                      <span
+                                        className="tint-teal inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold whitespace-nowrap"
+                                        title="Sedang terikat pada satu perangkat HP"
+                                      >
+                                        <Smartphone className="h-2.5 w-2.5" />
+                                        Terikat HP
+                                      </span>
+                                    )}
+                                  </div>
+
+                                  {akun?.email && (
+                                    <p
+                                      className="truncate text-[11px] font-medium max-w-[240px]"
+                                      style={{ color: "var(--text-muted)" }}
+                                      title={akun.email}
+                                    >
+                                      {akun.email}
+                                    </p>
                                   )}
-                                </button>
+                                </div>
+                              )}
+                            </td>
+                          )}
 
-                                <button
-                                  type="button"
-                                  disabled={busy}
-                                  onClick={() => requestResetPassword(r)}
-                                  title="Reset password ke bawaan"
-                                  aria-label="Reset password ke bawaan"
-                                  className="tint-amber inline-flex h-7 w-7 items-center justify-center rounded-lg cursor-pointer transition hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-40"
-                                >
-                                  <KeyRound className="h-3.5 w-3.5" />
-                                </button>
-
-                                {akun.perangkat_id && (
+                          {/* Kolom Aksi */}
+                          <td className="px-4 py-3.5 whitespace-nowrap">
+                            <div className="flex items-center justify-end gap-1.5">
+                              {isAccountTab && r.akun_id && akun && (
+                                <>
                                   <button
                                     type="button"
                                     disabled={busy}
-                                    onClick={() => requestResetSession(r)}
-                                    title="Reset sesi perangkat HP"
-                                    aria-label="Reset sesi perangkat HP"
-                                    className="tint-teal inline-flex h-7 w-7 items-center justify-center rounded-lg cursor-pointer transition hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-40"
+                                    onClick={() => requestResetPassword(r)}
+                                    title="Reset password ke bawaan"
+                                    aria-label="Reset password ke bawaan"
+                                    className="tint-amber inline-flex h-8 w-8 items-center justify-center rounded-lg cursor-pointer transition hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-40"
                                   >
-                                    <Smartphone className="h-3.5 w-3.5" />
+                                    <KeyRound className="h-3.5 w-3.5" />
                                   </button>
-                                )}
-                              </>
-                            )}
 
-                            <button
-                              type="button"
-                              disabled={busy}
-                              onClick={() => openEditModal(r)}
-                              title={`Edit ${activeMeta.label.toLowerCase()}`}
-                              aria-label={`Edit ${activeMeta.label.toLowerCase()}`}
-                              className="tint-teal inline-flex h-7 w-7 items-center justify-center rounded-lg cursor-pointer transition hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-40"
-                            >
-                              <Pencil className="h-3.5 w-3.5" />
-                            </button>
+                                  {akun.perangkat_id && (
+                                    <button
+                                      type="button"
+                                      disabled={busy}
+                                      onClick={() => requestResetSession(r)}
+                                      title="Reset sesi perangkat HP"
+                                      aria-label="Reset sesi perangkat HP"
+                                      className="tint-teal inline-flex h-8 w-8 items-center justify-center rounded-lg cursor-pointer transition hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-40"
+                                    >
+                                      <Smartphone className="h-3.5 w-3.5" />
+                                    </button>
+                                  )}
 
-                            <button
-                              type="button"
-                              disabled={busy}
-                              onClick={() => requestDelete(r)}
-                              title={`Hapus ${activeMeta.label.toLowerCase()}`}
-                              aria-label={`Hapus ${activeMeta.label.toLowerCase()}`}
-                              className="tint-coral inline-flex h-7 w-7 items-center justify-center rounded-lg cursor-pointer transition hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-40"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
+                                  <button
+                                    type="button"
+                                    disabled={busy}
+                                    onClick={() => requestToggleActive(r, !akun.aktif)}
+                                    title={akun.aktif ? "Nonaktifkan akun" : "Aktifkan akun"}
+                                    aria-label={akun.aktif ? "Nonaktifkan akun" : "Aktifkan akun"}
+                                    className={`${akun.aktif ? "tint-coral" : "tint-emerald"} inline-flex h-8 w-8 items-center justify-center rounded-lg cursor-pointer transition hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-40`}
+                                  >
+                                    {akun.aktif ? (
+                                      <UserX className="h-3.5 w-3.5" />
+                                    ) : (
+                                      <UserCheck className="h-3.5 w-3.5" />
+                                    )}
+                                  </button>
+                                </>
+                              )}
+
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => openEditModal(r)}
+                                title={`Edit ${activeMeta.label.toLowerCase()}`}
+                                className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-semibold cursor-pointer transition hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-40"
+                                style={{
+                                  backgroundColor: "var(--bg-panel)",
+                                  borderColor: "var(--border-subtle)",
+                                  color: "var(--text-primary)",
+                                }}
+                              >
+                                <Pencil className="h-3.5 w-3.5 text-[#81B4B5]" />
+                                Edit
+                              </button>
+
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => requestDelete(r)}
+                                title={`Hapus ${activeMeta.label.toLowerCase()}`}
+                                aria-label={`Hapus ${activeMeta.label.toLowerCase()}`}
+                                className="tint-coral inline-flex h-8 w-8 items-center justify-center rounded-lg cursor-pointer transition hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-40"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
                 </tbody>
               </table>
             </div>
 
-            {/* Footer Pagination */}
-            <div
-              className="flex flex-wrap items-center justify-between gap-2 text-[11px]"
-              style={{ color: "var(--text-muted)" }}
-            >
-              <span className="tabular">
-                Menampilkan{" "}
-                <strong style={{ color: "var(--text-primary)" }}>{startIdx + 1}</strong>–
-                <strong style={{ color: "var(--text-primary)" }}>
-                  {Math.min(startIdx + PAGE_SIZE, filteredRows.length)}
-                </strong>{" "}
-                dari{" "}
-                <strong style={{ color: "var(--text-primary)" }}>
-                  {filteredRows.length}
-                </strong>{" "}
-                data
-              </span>
+            {/* Footer Pagination menyatu di bawah surface-card (tanpa kotak terpisah) */}
+            {filteredRows.length > 0 && (
+              <div
+                className="flex flex-wrap items-center justify-between gap-2 border-t px-4 py-3 text-xs"
+                style={{
+                  borderColor: "var(--divider)",
+                  backgroundColor: "var(--bg-panel)",
+                  color: "var(--text-muted)",
+                }}
+              >
+                <span className="tabular">
+                  Menampilkan{" "}
+                  <strong style={{ color: "var(--text-primary)" }}>{startIdx + 1}</strong>–
+                  <strong style={{ color: "var(--text-primary)" }}>
+                    {Math.min(startIdx + PAGE_SIZE, filteredRows.length)}
+                  </strong>{" "}
+                  dari{" "}
+                  <strong style={{ color: "var(--text-primary)" }}>
+                    {filteredRows.length}
+                  </strong>{" "}
+                  {activeMeta.label.toLowerCase()}
+                </span>
 
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  disabled={safePage <= 1}
-                  onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  aria-label="Halaman sebelumnya"
-                  title="Halaman sebelumnya"
-                  className="inline-flex h-7 w-7 items-center justify-center rounded-lg border cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
-                  style={{
-                    backgroundColor: "var(--bg-panel)",
-                    borderColor: "var(--border-subtle)",
-                    color: "var(--text-primary)",
-                  }}
-                >
-                  <ChevronLeft className="h-3.5 w-3.5" />
-                </button>
-
-                {pageNumbers.map((num) => (
+                <div className="flex items-center gap-1">
                   <button
-                    key={num}
                     type="button"
-                    onClick={() => setPage(num)}
-                    aria-label={`Halaman ${num}`}
-                    aria-current={num === safePage ? "page" : undefined}
-                    className="inline-flex h-7 min-w-7 items-center justify-center rounded-lg border px-1.5 text-[11px] font-bold tabular cursor-pointer transition"
-                    style={
-                      num === safePage
-                        ? {
-                            backgroundColor: "var(--btn-primary-bg)",
-                            borderColor: "var(--btn-primary-bg)",
-                            color: "var(--btn-primary-text)",
-                          }
-                        : {
-                            backgroundColor: "var(--bg-panel)",
-                            borderColor: "var(--border-subtle)",
-                            color: "var(--text-secondary)",
-                          }
-                    }
+                    disabled={safePage <= 1}
+                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                    aria-label="Halaman sebelumnya"
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg border cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
+                    style={{
+                      backgroundColor: "var(--bg-card)",
+                      borderColor: "var(--border-subtle)",
+                      color: "var(--text-primary)",
+                    }}
                   >
-                    {num}
+                    <ChevronLeft className="h-4 w-4" />
                   </button>
-                ))}
 
-                <button
-                  type="button"
-                  disabled={safePage >= totalPages}
-                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                  aria-label="Halaman berikutnya"
-                  title="Halaman berikutnya"
-                  className="inline-flex h-7 w-7 items-center justify-center rounded-lg border cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
-                  style={{
-                    backgroundColor: "var(--bg-panel)",
-                    borderColor: "var(--border-subtle)",
-                    color: "var(--text-primary)",
-                  }}
-                >
-                  <ChevronRight className="h-3.5 w-3.5" />
-                </button>
+                  {pageNumbers.map((num) => (
+                    <button
+                      key={num}
+                      type="button"
+                      onClick={() => setPage(num)}
+                      aria-label={`Halaman ${num}`}
+                      aria-current={num === safePage ? "page" : undefined}
+                      className="inline-flex h-8 min-w-8 items-center justify-center rounded-lg border px-2 text-xs font-bold tabular cursor-pointer transition"
+                      style={
+                        num === safePage
+                          ? {
+                              backgroundColor: "var(--btn-primary-bg)",
+                              borderColor: "var(--btn-primary-bg)",
+                              color: "var(--btn-primary-text)",
+                            }
+                          : {
+                              backgroundColor: "var(--bg-card)",
+                              borderColor: "var(--border-subtle)",
+                              color: "var(--text-secondary)",
+                            }
+                      }
+                    >
+                      {num}
+                    </button>
+                  ))}
+
+                  <button
+                    type="button"
+                    disabled={safePage >= totalPages}
+                    onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                    aria-label="Halaman berikutnya"
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg border cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
+                    style={{
+                      backgroundColor: "var(--bg-card)",
+                      borderColor: "var(--border-subtle)",
+                      color: "var(--text-primary)",
+                    }}
+                  >
+                    <ChevronRight className="h-4 w-4" />
+                  </button>
+                </div>
               </div>
-            </div>
+            )}
           </>
         )}
       </section>
 
-      {/* Modal Tambah / Edit Data (gaya selaras ExamModals.tsx) */}
+      {/* Modal Tambah / Edit Data */}
       {formOpen && (
         <div
-          className="md-backdrop-enter fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="md-form-modal-title"
           onClick={() => !busy && closeFormModal()}
         >
           <div
-            className="md-modal-enter max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl border p-5 sm:p-6 shadow-2xl"
+            className={`max-h-[90vh] w-full ${tab === "guru" ? "max-w-lg" : "max-w-md"} overflow-y-auto rounded-2xl border p-5 sm:p-6 shadow-2xl`}
             style={{
               backgroundColor: "var(--bg-card)",
               borderColor: "var(--border-subtle)",
@@ -1557,19 +2072,19 @@ export default function MasterDataPage() {
           >
             <div className="mb-4 flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0">
-                <div className="tint-teal flex h-8 w-8 shrink-0 items-center justify-center rounded-xl">
+                <div className="tint-teal flex h-9 w-9 shrink-0 items-center justify-center rounded-xl">
                   <TabIcon tab={tab} className="h-4 w-4" />
                 </div>
                 <div className="min-w-0">
                   <h3
                     id="md-form-modal-title"
-                    className="text-base font-bold leading-tight"
+                    className="text-base font-extrabold leading-tight"
                     style={{ color: "var(--text-primary)" }}
                   >
                     {editId ? `Edit ${activeMeta.label}` : `Tambah ${activeMeta.label}`}
                   </h3>
                   <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
-                    Lengkapi data berikut lalu simpan.
+                    Perubahan langsung tersimpan ke database sekolah.
                   </p>
                 </div>
               </div>
@@ -1578,7 +2093,7 @@ export default function MasterDataPage() {
                 disabled={busy}
                 onClick={closeFormModal}
                 aria-label="Tutup modal"
-                className="rounded-lg p-1.5 cursor-pointer hover:bg-black/5 disabled:opacity-50"
+                className="rounded-lg p-1.5 cursor-pointer disabled:opacity-50"
                 style={{ color: "var(--text-muted)" }}
               >
                 <X className="h-4 w-4" />
@@ -1588,7 +2103,7 @@ export default function MasterDataPage() {
             {formError && (
               <div
                 role="alert"
-                className="tint-coral mb-3 flex items-start gap-2 rounded-xl px-3 py-2 text-xs font-semibold"
+                className="tint-coral mb-3.5 flex items-start gap-2 rounded-xl px-3 py-2.5 text-xs font-semibold"
               >
                 <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                 <span>{formError}</span>
@@ -1600,7 +2115,7 @@ export default function MasterDataPage() {
                 <div key={f.key}>
                   <label
                     htmlFor={`md-field-${f.key}`}
-                    className="mb-1 block text-xs font-semibold"
+                    className="mb-1.5 block text-xs font-semibold"
                     style={{ color: "var(--text-secondary)" }}
                   >
                     {f.label}{" "}
@@ -1627,7 +2142,7 @@ export default function MasterDataPage() {
                 <div>
                   <label
                     htmlFor="md-field-kelas"
-                    className="mb-1 block text-xs font-semibold"
+                    className="mb-1.5 block text-xs font-semibold"
                     style={{ color: "var(--text-secondary)" }}
                   >
                     Kelas
@@ -1641,7 +2156,7 @@ export default function MasterDataPage() {
                     disabled={busy}
                   >
                     <option value="">Pilih kelas...</option>
-                    {kelas.map((k) => (
+                    {kelasList.map((k) => (
                       <option key={k.id} value={k.id}>
                         {k.nama}
                       </option>
@@ -1651,78 +2166,172 @@ export default function MasterDataPage() {
               )}
 
               {tab === "guru" && (
-                <div>
-                  <div className="mb-1.5 flex items-center justify-between text-xs">
-                    <span className="font-semibold" style={{ color: "var(--text-secondary)" }}>
-                      Mata Pelajaran (pilih 1–2)
-                    </span>
-                    <span className="font-bold tabular" style={{ color: "var(--text-muted)" }}>
-                      {mapelIds.length}/2 dipilih
-                    </span>
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <div className="flex items-center gap-2">
+                      <span className="font-semibold" style={{ color: "var(--text-secondary)" }}>
+                        Mata Pelajaran Diampu (pilih 1–2)
+                      </span>
+                      <span className="tint-teal rounded-full px-2 py-0.5 text-[11px] font-bold tabular">
+                        {mapelIds.length}/2
+                      </span>
+                    </div>
+                    {mapelIds.length > 0 && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => setMapelIds([])}
+                        className="text-[11px] font-semibold cursor-pointer hover:underline disabled:opacity-50"
+                        style={{ color: "var(--text-muted)" }}
+                      >
+                        Kosongkan
+                      </button>
+                    )}
                   </div>
-                  {mapel.length === 0 ? (
+
+                  {mapelList.length === 0 ? (
                     <p className="text-xs italic" style={{ color: "var(--text-muted)" }}>
                       Belum ada data mata pelajaran. Tambahkan di tab Mapel terlebih dahulu.
                     </p>
                   ) : (
-                    <div className="flex max-h-40 flex-wrap gap-1.5 overflow-y-auto py-0.5">
-                      {mapel.map((m) => {
-                        const checked = mapelIds.includes(m.id);
-                        const disabled = !checked && mapelIds.length >= 2;
-                        return (
-                          <label
-                            key={m.id}
-                            className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-bold transition ${
-                              disabled
-                                ? "opacity-45 cursor-not-allowed"
-                                : "cursor-pointer hover:opacity-90"
-                            }`}
-                            style={
-                              checked
-                                ? {
-                                    backgroundColor: "#1E4358",
-                                    borderColor: "#1E4358",
-                                    color: "#CFE8E9",
-                                  }
-                                : {
-                                    backgroundColor: "var(--bg-panel)",
-                                    borderColor: "var(--border-subtle)",
-                                    color: "var(--text-secondary)",
-                                  }
-                            }
+                    <>
+                      <div
+                        className="flex h-9 items-center gap-2.5 rounded-xl border px-3 transition focus-within:ring-2 focus-within:ring-[#81B4B5]"
+                        style={INPUT_STYLE}
+                      >
+                        <Search
+                          className="h-3.5 w-3.5 shrink-0"
+                          style={{ color: "var(--text-muted)" }}
+                        />
+                        <input
+                          type="text"
+                          value={mapelSearch}
+                          onChange={(e) => setMapelSearch(e.target.value)}
+                          placeholder="Cari singkatan atau nama mapel..."
+                          aria-label="Cari mata pelajaran"
+                          disabled={busy}
+                          className="w-full min-w-0 bg-transparent text-xs font-medium outline-none"
+                          style={{ color: "var(--text-primary)" }}
+                        />
+                        {mapelSearch && (
+                          <button
+                            type="button"
+                            onClick={() => setMapelSearch("")}
+                            aria-label="Hapus pencarian mapel"
+                            className="shrink-0 rounded-md p-0.5 cursor-pointer"
+                            style={{ color: "var(--text-muted)" }}
                           >
-                            <input
-                              type="checkbox"
-                              className="sr-only"
-                              checked={checked}
-                              disabled={disabled || busy}
-                              onChange={(e) =>
-                                setMapelIds(
-                                  e.target.checked
-                                    ? [...mapelIds, m.id]
-                                    : mapelIds.filter((id) => id !== m.id)
-                                )
-                              }
-                            />
-                            <span>{m.singkatan || m.nama}</span>
-                            {checked && <CheckCircle2 className="h-3 w-3 shrink-0" />}
-                          </label>
-                        );
-                      })}
-                    </div>
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="max-h-48 overflow-y-auto pr-1">
+                        {(() => {
+                          const q = mapelSearch.trim().toLowerCase();
+                          const filtered = mapelList
+                            .filter(
+                              (m) =>
+                                !q ||
+                                m.nama.toLowerCase().includes(q) ||
+                                (m.singkatan ?? "").toLowerCase().includes(q)
+                            )
+                            .sort((a, b) => {
+                              const aSel = mapelIds.includes(a.id) ? 0 : 1;
+                              const bSel = mapelIds.includes(b.id) ? 0 : 1;
+                              if (aSel !== bSel) return aSel - bSel;
+                              return a.nama.localeCompare(b.nama, "id");
+                            });
+
+                          if (filtered.length === 0) {
+                            return (
+                              <div
+                                className="py-4 text-center text-xs"
+                                style={{ color: "var(--text-muted)" }}
+                              >
+                                Tidak ada mata pelajaran yang cocok.
+                              </div>
+                            );
+                          }
+
+                          return (
+                            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                              {filtered.map((m) => {
+                                const checked = mapelIds.includes(m.id);
+                                const disabled = (!checked && mapelIds.length >= 2) || busy;
+                                return (
+                                  <button
+                                    key={m.id}
+                                    type="button"
+                                    disabled={disabled}
+                                    title={m.nama}
+                                    onClick={() =>
+                                      setMapelIds(
+                                        checked
+                                          ? mapelIds.filter((id) => id !== m.id)
+                                          : [...mapelIds, m.id]
+                                      )
+                                    }
+                                    className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-left text-xs font-semibold transition ${
+                                      disabled
+                                        ? "opacity-45 cursor-not-allowed"
+                                        : "cursor-pointer hover:opacity-90"
+                                    }`}
+                                    style={{
+                                      backgroundColor: checked
+                                        ? "var(--btn-primary-bg)"
+                                        : "var(--bg-panel)",
+                                      color: checked
+                                        ? "var(--btn-primary-text)"
+                                        : "var(--text-secondary)",
+                                      borderColor: checked
+                                        ? "var(--btn-primary-bg)"
+                                        : "var(--border-subtle)",
+                                    }}
+                                  >
+                                    <span
+                                      className="flex h-4 w-4 shrink-0 items-center justify-center rounded border"
+                                      style={{
+                                        backgroundColor: checked
+                                          ? "rgba(255,255,255,0.22)"
+                                          : "transparent",
+                                        borderColor: checked
+                                          ? "transparent"
+                                          : "var(--border-subtle)",
+                                      }}
+                                    >
+                                      {checked && <Check className="h-3 w-3" />}
+                                    </span>
+                                    <span className="truncate">
+                                      {m.singkatan ? (
+                                        <>
+                                          <strong>{m.singkatan}</strong> — {m.nama}
+                                        </>
+                                      ) : (
+                                        m.nama
+                                      )}
+                                    </span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          );
+                        })()}
+                      </div>
+                    </>
                   )}
                 </div>
               )}
 
               <div
-                className="flex items-center justify-end gap-2 pt-3 border-t"
+                className="flex items-center justify-end gap-2 pt-3.5 border-t"
                 style={{ borderColor: "var(--divider)" }}
               >
                 <button
                   type="button"
                   disabled={busy}
                   onClick={closeFormModal}
-                  className="rounded-xl border px-4 py-1.5 text-xs font-semibold cursor-pointer disabled:opacity-50"
+                  className="rounded-xl border px-4 py-2 text-xs font-semibold cursor-pointer disabled:opacity-50"
                   style={{
                     borderColor: "var(--border-subtle)",
                     color: "var(--text-secondary)",
@@ -1733,7 +2342,7 @@ export default function MasterDataPage() {
                 <button
                   type="submit"
                   disabled={busy}
-                  className="btn-primary inline-flex items-center gap-1.5 rounded-xl px-4 py-1.5 text-xs disabled:opacity-50"
+                  className="btn-coral inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs disabled:opacity-50"
                 >
                   {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                   {editId ? "Simpan Perubahan" : `Tambah ${activeMeta.label}`}
@@ -1744,17 +2353,17 @@ export default function MasterDataPage() {
         </div>
       )}
 
-      {/* Modal Import Excel Siswa (F-014, gaya selaras ExamModals.tsx) */}
+      {/* Modal Import Excel Siswa (F-014) */}
       {importOpen && (
         <div
-          className="md-backdrop-enter fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="md-import-modal-title"
           onClick={() => !busy && closeImportModal()}
         >
           <div
-            className="md-modal-enter flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border shadow-2xl"
+            className="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border shadow-2xl"
             style={{
               backgroundColor: "var(--bg-card)",
               borderColor: "var(--border-subtle)",
@@ -1766,13 +2375,13 @@ export default function MasterDataPage() {
               style={{ borderColor: "var(--divider)" }}
             >
               <div className="flex items-center gap-2.5 min-w-0">
-                <div className="tint-emerald flex h-8 w-8 shrink-0 items-center justify-center rounded-xl">
+                <div className="tint-emerald flex h-9 w-9 shrink-0 items-center justify-center rounded-xl">
                   <FileSpreadsheet className="h-4 w-4" />
                 </div>
                 <div className="min-w-0">
                   <h3
                     id="md-import-modal-title"
-                    className="text-base font-bold leading-tight"
+                    className="text-base font-extrabold leading-tight"
                     style={{ color: "var(--text-primary)" }}
                   >
                     Import Siswa dari Excel
@@ -1787,7 +2396,7 @@ export default function MasterDataPage() {
                 disabled={busy}
                 onClick={closeImportModal}
                 aria-label="Tutup modal import"
-                className="rounded-lg p-1.5 cursor-pointer hover:bg-black/5 disabled:opacity-50"
+                className="rounded-lg p-1.5 cursor-pointer disabled:opacity-50"
                 style={{ color: "var(--text-muted)" }}
               >
                 <X className="h-4 w-4" />
@@ -1796,7 +2405,7 @@ export default function MasterDataPage() {
 
             <div className="min-h-0 flex-1 space-y-3.5 overflow-y-auto p-5">
               <div
-                className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-dashed p-3.5"
+                className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-dashed p-4"
                 style={{
                   backgroundColor: "var(--bg-panel)",
                   borderColor: "var(--border-subtle)",
@@ -1814,7 +2423,7 @@ export default function MasterDataPage() {
                       {importFileName || "Pilih file Excel untuk pratinjau"}
                     </p>
                     <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
-                      Baris error akan ditandai merah sebelum disimpan.
+                      Baris dengan kelas tidak valid atau NIS duplikat ditandai merah sebelum disimpan.
                     </p>
                   </div>
                 </div>
@@ -1839,7 +2448,7 @@ export default function MasterDataPage() {
                     type="button"
                     disabled={busy}
                     onClick={() => fileInputRef.current?.click()}
-                    className="btn-primary inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs disabled:opacity-50"
+                    className="btn-primary inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs disabled:opacity-50"
                   >
                     <Upload className="h-3.5 w-3.5" />
                     Pilih File
@@ -1847,7 +2456,7 @@ export default function MasterDataPage() {
                   <button
                     type="button"
                     onClick={downloadTemplate}
-                    className="inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-1.5 text-xs font-semibold cursor-pointer"
+                    className="inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold cursor-pointer"
                     style={{
                       backgroundColor: "var(--bg-card)",
                       borderColor: "var(--border-subtle)",
@@ -1855,7 +2464,7 @@ export default function MasterDataPage() {
                     }}
                   >
                     <Download className="h-3.5 w-3.5" />
-                    Template
+                    Unduh Template
                   </button>
                 </div>
               </div>
@@ -1863,7 +2472,7 @@ export default function MasterDataPage() {
               {importError && (
                 <div
                   role="alert"
-                  className="tint-coral flex items-start gap-2 rounded-xl px-3 py-2 text-xs font-semibold"
+                  className="tint-coral flex items-start gap-2 rounded-xl px-3 py-2.5 text-xs font-semibold"
                 >
                   <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                   <span>{importError}</span>
@@ -1887,7 +2496,7 @@ export default function MasterDataPage() {
                     </span>
                     {errorCount > 0 && (
                       <span className="tint-coral rounded-full px-2.5 py-0.5 tabular">
-                        Error: {errorCount} (perbaiki di file Excel)
+                        Error: {errorCount} (perbaiki dulu sebelum simpan)
                       </span>
                     )}
                   </div>
@@ -1896,14 +2505,14 @@ export default function MasterDataPage() {
                     className="max-h-64 overflow-x-auto overflow-y-auto rounded-xl border"
                     style={{ borderColor: "var(--border-subtle)" }}
                   >
-                    <table className="w-full min-w-[500px] border-collapse text-left text-xs">
-                      <thead className="thead-kehadiran sticky top-0 z-10 text-[11px] uppercase tracking-wider">
+                    <table className="w-full min-w-[520px] border-collapse text-left text-xs">
+                      <thead className="thead-nilai sticky top-0 z-10 text-[11px] uppercase tracking-wider">
                         <tr>
-                          <th className="w-10 px-3 py-2 text-center font-bold">#</th>
-                          <th className="px-3 py-2 font-bold">Nama</th>
-                          <th className="px-3 py-2 font-bold">NIS</th>
-                          <th className="px-3 py-2 font-bold">Kelas</th>
-                          <th className="px-3 py-2 font-bold">Status</th>
+                          <th className="w-12 px-3 py-2.5 text-center font-bold">No</th>
+                          <th className="px-3 py-2.5 font-bold">Nama</th>
+                          <th className="px-3 py-2.5 font-bold">NIS</th>
+                          <th className="px-3 py-2.5 font-bold">Kelas</th>
+                          <th className="px-3 py-2.5 font-bold">Status</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y" style={{ borderColor: "var(--divider)" }}>
@@ -1915,19 +2524,19 @@ export default function MasterDataPage() {
                               className={hasErr ? "tint-coral" : ""}
                               style={hasErr ? undefined : { borderColor: "var(--divider)" }}
                             >
-                              <td className="px-3 py-2 text-center font-medium tabular">
+                              <td className="px-3 py-2.5 text-center font-medium tabular">
                                 {i + 1}
                               </td>
-                              <td className="px-3 py-2 font-semibold">
+                              <td className="px-3 py-2.5 font-semibold">
                                 {p.nama || <span className="italic opacity-70">(kosong)</span>}
                               </td>
-                              <td className="px-3 py-2 tabular">
+                              <td className="px-3 py-2.5 tabular">
                                 {p.nis || <span className="italic opacity-70">(kosong)</span>}
                               </td>
-                              <td className="px-3 py-2">
+                              <td className="px-3 py-2.5">
                                 {p.namaKelas || <span className="italic opacity-70">(kosong)</span>}
                               </td>
-                              <td className="px-3 py-2">
+                              <td className="px-3 py-2.5">
                                 {hasErr ? (
                                   <span className="inline-flex items-center gap-1 font-bold">
                                     <AlertCircle className="h-3.5 w-3.5 shrink-0" />
@@ -1950,7 +2559,7 @@ export default function MasterDataPage() {
             </div>
 
             <div
-              className="flex shrink-0 items-center justify-end gap-2 border-t px-5 py-3"
+              className="flex shrink-0 items-center justify-end gap-2 border-t px-5 py-3.5"
               style={{
                 borderColor: "var(--divider)",
                 backgroundColor: "var(--bg-panel)",
@@ -1960,7 +2569,7 @@ export default function MasterDataPage() {
                 type="button"
                 disabled={busy}
                 onClick={closeImportModal}
-                className="rounded-xl border px-4 py-1.5 text-xs font-semibold cursor-pointer disabled:opacity-50"
+                className="rounded-xl border px-4 py-2 text-xs font-semibold cursor-pointer disabled:opacity-50"
                 style={{
                   backgroundColor: "var(--bg-card)",
                   borderColor: "var(--border-subtle)",
@@ -1973,7 +2582,7 @@ export default function MasterDataPage() {
                 type="button"
                 disabled={busy || preview.length === 0 || errorCount > 0}
                 onClick={saveImport}
-                className="btn-primary inline-flex items-center gap-1.5 rounded-xl px-4 py-1.5 text-xs disabled:cursor-not-allowed disabled:opacity-50"
+                className="btn-coral inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                 Simpan {preview.length > 0 ? `${preview.length} Siswa` : "Import"}
@@ -1983,17 +2592,17 @@ export default function MasterDataPage() {
         </div>
       )}
 
-      {/* Modal Konfirmasi (gaya selaras kelola-ujian/page.tsx & ExamModals.tsx) */}
+      {/* Modal Konfirmasi */}
       {confirmState && (
         <div
-          className="md-backdrop-enter fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="md-confirm-modal-title"
           onClick={() => !busy && setConfirmState(null)}
         >
           <div
-            className="md-modal-enter w-full max-w-md rounded-2xl border p-5 shadow-2xl"
+            className="w-full max-w-md rounded-2xl border p-5 sm:p-6 shadow-2xl"
             style={{
               backgroundColor: "var(--bg-card)",
               borderColor: "var(--border-subtle)",
@@ -2003,7 +2612,7 @@ export default function MasterDataPage() {
             <div className="mb-2 flex items-start justify-between gap-3">
               <h3
                 id="md-confirm-modal-title"
-                className="text-sm font-bold"
+                className="text-base font-extrabold"
                 style={{
                   color:
                     confirmState.tone === "danger"
@@ -2018,7 +2627,7 @@ export default function MasterDataPage() {
                 disabled={busy}
                 onClick={() => setConfirmState(null)}
                 aria-label="Tutup dialog"
-                className="rounded-lg p-1 cursor-pointer hover:bg-black/5 disabled:opacity-50"
+                className="rounded-lg p-1 cursor-pointer disabled:opacity-50"
                 style={{ color: "var(--text-muted)" }}
               >
                 <X className="h-4 w-4" />
@@ -2037,7 +2646,7 @@ export default function MasterDataPage() {
                 type="button"
                 disabled={busy}
                 onClick={() => setConfirmState(null)}
-                className="rounded-xl border px-4 py-1.5 text-xs font-semibold cursor-pointer disabled:opacity-50"
+                className="rounded-xl border px-4 py-2 text-xs font-semibold cursor-pointer disabled:opacity-50"
                 style={{
                   borderColor: "var(--border-subtle)",
                   color: "var(--text-secondary)",
@@ -2051,10 +2660,10 @@ export default function MasterDataPage() {
                 onClick={executeConfirm}
                 className={
                   confirmState.tone === "danger"
-                    ? "btn-coral inline-flex items-center gap-1.5 rounded-xl px-4 py-1.5 text-xs disabled:opacity-50"
+                    ? "btn-coral inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs disabled:opacity-50"
                     : confirmState.tone === "warning"
-                      ? "tint-amber inline-flex items-center gap-1.5 rounded-xl border border-transparent px-4 py-1.5 text-xs font-bold cursor-pointer hover:opacity-85 disabled:opacity-50"
-                      : "btn-primary inline-flex items-center gap-1.5 rounded-xl px-4 py-1.5 text-xs disabled:opacity-50"
+                      ? "tint-amber inline-flex items-center gap-1.5 rounded-xl border border-transparent px-4 py-2 text-xs font-bold cursor-pointer hover:opacity-85 disabled:opacity-50"
+                      : "btn-primary inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs disabled:opacity-50"
                 }
               >
                 {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}

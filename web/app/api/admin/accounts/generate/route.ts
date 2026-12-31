@@ -6,6 +6,36 @@ interface GenerateBody {
   target?: unknown; // "siswa" | "guru"
 }
 
+const TITLE_WORDS = new Set([
+  "drs",
+  "dra",
+  "dr",
+  "ir",
+  "prof",
+  "hj",
+  "kh",
+  "ust",
+  "ustadz",
+  "ustadzah",
+  "ny",
+  "tn",
+  "spd",
+  "mpd",
+  "skom",
+  "mkom",
+  "sag",
+  "mag",
+  "ssi",
+  "msi",
+  "st",
+  "mt",
+  "se",
+  "mm",
+  "sh",
+  "mh",
+  "gr",
+]);
+
 function normalizeWord(word: string): string {
   return word
     .toLowerCase()
@@ -15,14 +45,37 @@ function normalizeWord(word: string): string {
 }
 
 function buildEmailPrefix(fullName: string): string {
-  const words = fullName
-    .trim()
-    .split(/\s+/)
+  // Buang gelar akademik di belakang koma (mis. ", S.Pd., M.Pd.")
+  const beforeComma = fullName.split(",")[0] ?? fullName;
+  const rawTokens = beforeComma.trim().split(/\s+/).filter(Boolean);
+
+  const normalizedAll = rawTokens.map(normalizeWord).filter(Boolean);
+  if (normalizedAll.length === 0) return "pengguna";
+
+  // Buang gelar kehormatan/akademik di depan (Drs., Dra., Ir., Hj., H., dsb.)
+  const withoutTitles = rawTokens
+    .filter((tok) => {
+      const clean = normalizeWord(tok);
+      if (!clean) return false;
+      if (TITLE_WORDS.has(clean)) return false;
+      // Huruf tunggal bergelar seperti "H." dilewati
+      if (clean === "h" && tok.includes(".")) return false;
+      return true;
+    })
     .map(normalizeWord)
     .filter(Boolean);
-  if (words.length === 0) return "pengguna";
-  if (words.length === 1) return words[0];
-  return `${words[0]}.${words[1]}`;
+
+  // Jika ada >=2 kata non-inisial (panjang > 1), utamakan kata nama utuh (mis. "M. Rizky Pratama" -> "rizky.pratama")
+  const multiCharWords = withoutTitles.filter((w) => w.length > 1);
+  const chosen =
+    multiCharWords.length >= 2
+      ? multiCharWords
+      : withoutTitles.length > 0
+        ? withoutTitles
+        : normalizedAll;
+
+  if (chosen.length === 1) return chosen[0];
+  return `${chosen[0]}.${chosen[1]}`;
 }
 
 function randomDigits(len: number): string {

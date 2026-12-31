@@ -1,14 +1,20 @@
 import { NextResponse } from "next/server";
-import { requireActiveAdmin } from "@/lib/supabase/admin-client";
+import { getAuthenticatedAccount } from "@/lib/supabase/admin-client";
 
 /**
  * F-007: Supplies account list + school identity + default password ONLY to verified active admin
  * so the browser can render printable PDF (1 page per class).
  */
 export async function GET(request: Request) {
-  const guard = await requireActiveAdmin();
-  if (!guard.ok) {
-    return NextResponse.json({ error: guard.error }, { status: guard.status });
+  const auth = await getAuthenticatedAccount();
+  if (!auth.ok) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
+  }
+  if (auth.akun.peran !== "admin") {
+    return NextResponse.json(
+      { error: "Akses ditolak. Hanya admin aktif yang diizinkan." },
+      { status: 403 }
+    );
   }
 
   const defaultPassword = process.env.DEFAULT_ACCOUNT_PASSWORD;
@@ -28,12 +34,12 @@ export async function GET(request: Request) {
     );
   }
 
-  const { adminClient, akun: adminAkun } = guard;
+  const { supabase: adminClient, akun: adminAkun } = auth;
 
   const [sekolahRes, akunRes] = await Promise.all([
     adminClient
       .from("sekolah")
-      .select("nama, tahun_pelajaran")
+      .select("nama, alamat, tahun_pelajaran, logo_url")
       .eq("id", adminAkun.sekolah_id)
       .maybeSingle(),
     adminClient
@@ -52,6 +58,8 @@ export async function GET(request: Request) {
 
   const akunById = new Map((akunRes.data ?? []).map((a) => [a.id, a]));
   const schoolName = sekolahRes.data?.nama ?? "SaksiUjian";
+  const schoolAddress = sekolahRes.data?.alamat ?? "";
+  const schoolLogoUrl = sekolahRes.data?.logo_url ?? "";
   const academicYear = sekolahRes.data?.tahun_pelajaran ?? "";
 
   if (type === "siswa") {
@@ -86,6 +94,7 @@ export async function GET(request: Request) {
           group: kelasNameById.get(s.kelas_id) ?? "Tanpa Kelas",
           email: a.email,
           status: a.aktif ? "Aktif" : "Nonaktif",
+          mustChangePassword: Boolean(a.wajib_ganti_password),
         };
       })
       .filter((r): r is NonNullable<typeof r> => r !== null);
@@ -93,6 +102,8 @@ export async function GET(request: Request) {
     return NextResponse.json({
       type: "siswa",
       schoolName,
+      schoolAddress,
+      schoolLogoUrl,
       academicYear,
       defaultPassword,
       rows,
@@ -138,6 +149,7 @@ export async function GET(request: Request) {
         group: mapelList || "Guru",
         email: a.email,
         status: a.aktif ? "Aktif" : "Nonaktif",
+        mustChangePassword: Boolean(a.wajib_ganti_password),
       };
     })
     .filter((r): r is NonNullable<typeof r> => r !== null);
@@ -145,6 +157,8 @@ export async function GET(request: Request) {
   return NextResponse.json({
     type: "guru",
     schoolName,
+    schoolAddress,
+    schoolLogoUrl,
     academicYear,
     defaultPassword,
     rows,

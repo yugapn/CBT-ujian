@@ -1,10 +1,27 @@
 "use client";
 
-import { AlertCircle, Eye, EyeOff, Lock, Mail, ShieldCheck } from "lucide-react";
+import { AlertCircle, Eye, EyeOff, GraduationCap, Lock, Mail, ShieldCheck } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { ThemeToggle } from "./ThemeToggle";
+
+const IS_DEV = process.env.NODE_ENV === "development";
+
+const QUICK_ACCOUNTS = [
+  {
+    key: "admin",
+    label: "Admin",
+    email: "admin@smk.sch.id",
+    password: process.env.NEXT_PUBLIC_DEV_ADMIN_PASSWORD ?? "",
+  },
+  {
+    key: "guru",
+    label: "Guru",
+    email: "guru.demo@guru.smk.id",
+    password: process.env.NEXT_PUBLIC_DEV_GURU_PASSWORD ?? "",
+  },
+] as const;
 
 const ERROR_MESSAGES: Record<string, string> = {
   inactive: "Akun Anda dinonaktifkan atau belum terdaftar di sistem. Hubungi admin sekolah.",
@@ -282,6 +299,50 @@ export function LoginView() {
                 {submitting ? "Memproses..." : "Masuk"}
               </button>
             </form>
+
+            {IS_DEV && (
+              <div className="space-y-2 pt-1">
+                <p
+                  className="text-center text-[11px] font-semibold"
+                  style={{ color: "var(--text-muted)" }}
+                >
+                  Isi cepat akun (Mode Dev)
+                </p>
+                <div className="grid grid-cols-2 gap-2.5">
+                  {QUICK_ACCOUNTS.map((acc) => {
+                    const isAdmin = acc.key === "admin";
+                    return (
+                      <button
+                        key={acc.key}
+                        type="button"
+                        disabled={submitting}
+                        onClick={() => {
+                          setErrorMsg("");
+                          setEmail(acc.email);
+                          setPassword(acc.password);
+                          if (!acc.password) {
+                            document.getElementById("login-password")?.focus();
+                          }
+                        }}
+                        className="inline-flex items-center justify-center gap-1.5 rounded-xl border py-2 text-xs font-bold transition hover:opacity-85 cursor-pointer disabled:opacity-50"
+                        style={{
+                          backgroundColor: "var(--bg-card)",
+                          borderColor: "var(--border-subtle)",
+                          color: "var(--text-primary)",
+                        }}
+                      >
+                        {isAdmin ? (
+                          <ShieldCheck className="h-3.5 w-3.5 text-[#D05151]" />
+                        ) : (
+                          <GraduationCap className="h-3.5 w-3.5 text-[#81B4B5]" />
+                        )}
+                        {acc.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             <div
               className="border-t pt-4 text-center"

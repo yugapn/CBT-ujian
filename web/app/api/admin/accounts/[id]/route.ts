@@ -161,3 +161,77 @@ export async function PATCH(
 
   return NextResponse.json({ error: "Aksi tidak dikenali." }, { status: 400 });
 }
+
+/**
+ * Deletes an orphan/linked Auth + `public.akun` account from the admin's school.
+ * `public.akun.id` has `ON DELETE CASCADE` to `auth.users(id)`.
+ */
+export async function DELETE(
+  _request: Request,
+  context: { params: Promise<{ id: string }> }
+) {
+  const guard = await requireActiveAdmin();
+  if (!guard.ok) {
+    return NextResponse.json({ error: guard.error }, { status: guard.status });
+  }
+
+  const { id } = await context.params;
+  if (!isUuid(id)) {
+    return NextResponse.json({ error: "ID akun tidak valid." }, { status: 400 });
+  }
+
+  const { adminClient, akun: adminAkun, user: adminUser } = guard;
+
+  if (id === adminUser.id) {
+    return NextResponse.json(
+      { error: "Anda tidak dapat menghapus akun admin sendiri." },
+      { status: 400 }
+    );
+  }
+
+  const { data: targetAkun, error: targetErr } = await adminClient
+    .from("akun")
+    .select("id, sekolah_id, email, peran")
+    .eq("id", id)
+    .maybeSingle();
+
+  if (targetErr) {
+    return NextResponse.json(
+      { error: `Gagal memuat akun: ${targetErr.message}` },
+      { status: 500 }
+    );
+  }
+
+  if (!targetAkun || targetAkun.sekolah_id !== adminAkun.sekolah_id) {
+    return NextResponse.json({ error: "Akun tidak ditemukan." }, { status: 404 });
+  }
+
+  const { error: delAuthErr } = await adminClient.auth.admin.deleteUser(id);
+  if (delAuthErr) {
+    return NextResponse.json(
+      { error: `Gagal menghapus user Auth: ${delAuthErr.message}` },
+      { status: 500 }
+    );
+  }
+
+  const actorName =
+    typeof adminUser.user_metadata?.full_name === "string" &&
+    adminUser.user_metadata.full_name.trim()
+      ? adminUser.user_metadata.full_name.trim()
+      : adminAkun.email;
+
+  await adminClient.from("riwayat_aktivitas").insert({
+    sekolah_id: adminAkun.sekolah_id,
+    pelaku_id: adminUser.id,
+    pelaku_peran: "admin",
+    aksi: "Hapus Akun",
+    detail: {
+      actor_name: actorName,
+      target_type: "akun",
+      target_id: id,
+      detail: `Menghapus akun ${targetAkun.peran} (${targetAkun.email})`,
+    },
+  });
+
+  return NextResponse.json({ ok: true });
+}
