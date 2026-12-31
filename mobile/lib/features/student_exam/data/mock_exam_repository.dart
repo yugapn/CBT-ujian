@@ -226,7 +226,9 @@ class MockStudentExamRepository implements StudentExamRepository {
         message: 'Ini QR Kartu Ujian, silakan scan QR di HP Pengawas',
       );
     }
-    if (token != 'QR-VALID') {
+    final isProctorPreviewToken =
+        RegExp(r'^R-\d+-SESI\d+-T\d+$').hasMatch(token);
+    if (token != 'QR-VALID' && !isProctorPreviewToken) {
       return const QrValidationResult(
         ok: false,
         message: 'QR Pengawas tidak dikenali',

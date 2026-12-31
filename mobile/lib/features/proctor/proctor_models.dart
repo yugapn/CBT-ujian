@@ -222,15 +222,15 @@ List<ProctorParticipant> createInitialProctorParticipants() => [
       ),
     ];
 
-List<ProctorSentReport> createInitialProctorReports() => const [
-      ProctorSentReport(
+List<ProctorSentReport> createInitialProctorReports() => [
+      const ProctorSentReport(
         id: 'rep-1',
         time: '08:33 WIB',
         studentName: 'Rizky Pratama',
         note:
             'Siswa menerima panggilan darurat dari orang tua sehingga aplikasi sempat tertutup.',
       ),
-      ProctorSentReport(
+      const ProctorSentReport(
         id: 'rep-2',
         time: '08:21 WIB',
         note: 'Koneksi Wi-Fi sudut belakang ruang R-04 sempat melambat 1 menit.',

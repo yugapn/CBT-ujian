@@ -97,6 +97,8 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
             subjectName: (lock['subject_name'] as String?) ?? 'Ujian',
             violationCount: (lock['violation_count'] as int?) ?? 3,
             violationLimit: (lock['violation_limit'] as int?) ?? 3,
+            attemptId: lock['attempt_id'] as String?,
+            repository: _examRepo,
             onUnlocked: () {
               setState(() => _examStatus = StudentExamStatus.idle);
               Navigator.of(context).pop();

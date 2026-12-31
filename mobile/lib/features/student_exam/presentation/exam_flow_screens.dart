@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/exam_runtime.dart';
 import '../../../theme/app_colors.dart';
 import '../../../widgets/organic_backdrop.dart';
@@ -10,6 +11,7 @@ import '../../exam_proctoring/face_proctor_service.dart';
 import '../../exam_security/exam_security_service.dart';
 import '../../settings/app_settings.dart';
 import '../data/exam_repository.dart';
+import '../data/supabase_exam_repository.dart';
 import '../domain/exam_models.dart';
 import 'violation_history_screen.dart';
 
@@ -1284,6 +1286,10 @@ class _ExamSessionScreenState extends State<ExamSessionScreen>
   int _violationCount = 0;
   bool _lockLostOverlay = false;
   Timer? _pinningWatchTimer;
+  RealtimeChannel? _attemptChannel;
+  late DateTime _endTimeServer;
+  int _lastExtraMinutes = 0;
+  bool _flushingQueues = false;
   late final FaceProctorController _faceProctor;
   bool _awaitingPinning = false;
   bool _isPinningPromptTransition = false;
@@ -1364,13 +1370,16 @@ class _ExamSessionScreenState extends State<ExamSessionScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _violationCount = widget.session.initialViolationCount;
-    _remaining = _clock.remainingUntil(widget.session.endTimeServer);
+    _endTimeServer = widget.session.endTimeServer;
+    _remaining = _clock.remainingUntil(_endTimeServer);
     _faceProctor = FaceProctorController();
     _faceProctor.start();
     _activateProtection();
+    _subscribeRealtimeAttempt();
+    _flushOfflineQueues();
 
     _countdownTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-      final rem = _clock.remainingUntil(widget.session.endTimeServer);
+      final rem = _clock.remainingUntil(_endTimeServer);
       if (!mounted) return;
       setState(() => _remaining = rem);
       if (rem == Duration.zero) {
@@ -1378,9 +1387,10 @@ class _ExamSessionScreenState extends State<ExamSessionScreen>
       }
     });
 
-    // F-065 Heartbeat berkala (~60 detik)
+    // F-065 Heartbeat berkala (~60 detik) sekaligus kirim ulang antrean offline
     _heartbeatTimer = Timer.periodic(const Duration(seconds: 60), (_) {
       widget.repository.sendHeartbeat(widget.session.attemptId);
+      _flushOfflineQueues();
     });
   }
 
@@ -1390,9 +1400,138 @@ class _ExamSessionScreenState extends State<ExamSessionScreen>
     _countdownTimer?.cancel();
     _heartbeatTimer?.cancel();
     _pinningWatchTimer?.cancel();
+    _attemptChannel?.unsubscribe();
     _faceProctor.dispose();
     ExamSecurityService.instance.stopViolationAlarm();
     super.dispose();
+  }
+
+  /// Dengarkan perubahan realtime pada baris `pengerjaan` (tambah waktu / kunci).
+  void _subscribeRealtimeAttempt() {
+    final repo = widget.repository;
+    if (repo is! SupabaseStudentExamRepository) return;
+    _attemptChannel = repo.subscribeAttempt(
+      attemptId: widget.session.attemptId,
+      onChanged: (row) {
+        if (!mounted) return;
+
+        // 1. Tambah waktu dari admin
+        final extraMin = (row['tambahan_menit'] as num?)?.toInt() ?? 0;
+        if (extraMin > _lastExtraMinutes) {
+          final delta = extraMin - _lastExtraMinutes;
+          _lastExtraMinutes = extraMin;
+          setState(() {
+            _endTimeServer = _endTimeServer.add(Duration(minutes: delta));
+            _remaining = _clock.remainingUntil(_endTimeServer);
+          });
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('+$delta menit ditambahkan oleh pengawas/admin.'),
+              backgroundColor: AppColors.deepBlue,
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+        }
+
+        // 2. Penguncian jarak jauh oleh server/admin
+        final remoteStatus = (row['status'] as String?) ?? '';
+        if (remoteStatus == 'terkunci') {
+          _openLockedScreen(
+            violationCount:
+                (row['jumlah_pelanggaran'] as num?)?.toInt() ?? _violationCount,
+            violationLimit: widget.session.violationLimit,
+          );
+        }
+      },
+    );
+  }
+
+  Future<void> _openLockedScreen({
+    required int violationCount,
+    required int violationLimit,
+  }) async {
+    await ExamLocalStore.instance.saveLockState({
+      'attempt_id': widget.session.attemptId,
+      'subject_name': widget.session.schedule.subjectName,
+      'violation_count': violationCount,
+      'violation_limit': violationLimit,
+    });
+    widget.onStatusChanged(StudentExamStatus.locked);
+    if (!mounted) return;
+    await Navigator.of(context).pushReplacement(
+      MaterialPageRoute<void>(
+        builder: (_) => ExamLockedScreen(
+          subjectName: widget.session.schedule.subjectName,
+          violationCount: violationCount,
+          violationLimit: violationLimit,
+          attemptId: widget.session.attemptId,
+          repository: widget.repository,
+          onUnlocked: () {
+            widget.onStatusChanged(StudentExamStatus.idle);
+            Navigator.of(context).pop();
+          },
+        ),
+      ),
+    );
+  }
+
+  /// Kirim ulang antrean jawaban & pelanggaran offline ketika koneksi kembali.
+  Future<void> _flushOfflineQueues() async {
+    if (_flushingQueues) return;
+    _flushingQueues = true;
+    try {
+      // 1. Flush jawaban yang belum tersinkronisasi
+      final pendingAnswers = await ExamLocalStore.instance
+          .loadPendingAnswers(widget.session.attemptId);
+      if (pendingAnswers.isNotEmpty) {
+        var allAnswersOk = true;
+        for (final entry in pendingAnswers.entries) {
+          final data = entry.value;
+          if (data is! Map) continue;
+          final optionId = data['option_id'] as String?;
+          final doubtful = (data['doubtful'] as bool?) ?? false;
+          final ok = await widget.repository.upsertAnswer(
+            attemptId: widget.session.attemptId,
+            questionId: entry.key,
+            optionId: optionId,
+            doubtful: doubtful,
+          );
+          if (!ok) allAnswersOk = false;
+        }
+        if (allAnswersOk) {
+          await ExamLocalStore.instance
+              .clearPendingAnswers(widget.session.attemptId);
+          if (mounted) {
+            setState(() => _saveStatus = AnswerSaveStatus.synced);
+          }
+        }
+      }
+
+      // 2. Flush pelanggaran yang tertunda
+      final pendingViolations = await ExamLocalStore.instance
+          .loadPendingViolations(widget.session.attemptId);
+      if (pendingViolations.isNotEmpty) {
+        var allViolationsOk = true;
+        for (final v in pendingViolations) {
+          try {
+            await widget.repository.reportViolation(
+              attemptId: widget.session.attemptId,
+              kind: (v['kind'] as String?) ?? 'background',
+              durationOutsideMs:
+                  (v['duration_outside_ms'] as num?)?.toInt() ?? 0,
+            );
+          } catch (_) {
+            allViolationsOk = false;
+          }
+        }
+        if (allViolationsOk) {
+          await ExamLocalStore.instance
+              .clearPendingViolations(widget.session.attemptId);
+        }
+      }
+    } finally {
+      _flushingQueues = false;
+    }
   }
 
   void _startPinningWatch() {
@@ -1497,6 +1636,7 @@ class _ExamSessionScreenState extends State<ExamSessionScreen>
         await _classifyAndRecordViolation(durationMs);
       }
     }
+    _flushOfflineQueues();
   }
 
   Future<void> _classifyAndRecordViolation(int durationMs) async {
@@ -1549,26 +1689,9 @@ class _ExamSessionScreenState extends State<ExamSessionScreen>
 
     if (result.isLocked) {
       // F-079: Kunci permanen di server & penyimpanan lokal
-      await ExamLocalStore.instance.saveLockState({
-        'attempt_id': widget.session.attemptId,
-        'subject_name': widget.session.schedule.subjectName,
-        'violation_count': result.violationCount,
-        'violation_limit': result.violationLimit,
-      });
-      widget.onStatusChanged(StudentExamStatus.locked);
-      if (!mounted) return;
-      await Navigator.of(context).pushReplacement(
-        MaterialPageRoute<void>(
-          builder: (_) => ExamLockedScreen(
-            subjectName: widget.session.schedule.subjectName,
-            violationCount: result.violationCount,
-            violationLimit: result.violationLimit,
-            onUnlocked: () {
-              widget.onStatusChanged(StudentExamStatus.idle);
-              Navigator.of(context).pop();
-            },
-          ),
-        ),
+      await _openLockedScreen(
+        violationCount: result.violationCount,
+        violationLimit: result.violationLimit,
       );
     }
   }
@@ -1604,6 +1727,7 @@ class _ExamSessionScreenState extends State<ExamSessionScreen>
         synced: true,
       );
       setState(() => _saveStatus = AnswerSaveStatus.synced); // Hijau
+      _flushOfflineQueues();
     } else {
       setState(() => _saveStatus = AnswerSaveStatus.failed); // Merah
     }
@@ -2670,22 +2794,68 @@ class _ExamWaitingScreenState extends State<ExamWaitingScreen> {
 
 /// F-079: Halaman Terkunci Permanen (pelanggaran mencapai batas).
 /// Tanpa maskot kucing agar siswa segera menemui pengawas.
-class ExamLockedScreen extends StatelessWidget {
+class ExamLockedScreen extends StatefulWidget {
   const ExamLockedScreen({
     super.key,
     required this.subjectName,
     required this.violationCount,
     required this.violationLimit,
     required this.onUnlocked,
+    this.attemptId,
+    this.repository,
   });
 
   final String subjectName;
   final int violationCount;
   final int violationLimit;
   final VoidCallback onUnlocked;
+  final String? attemptId;
+  final StudentExamRepository? repository;
+
+  @override
+  State<ExamLockedScreen> createState() => _ExamLockedScreenState();
+}
+
+class _ExamLockedScreenState extends State<ExamLockedScreen> {
+  RealtimeChannel? _channel;
+  bool _unlocked = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final repo = widget.repository;
+    final id = widget.attemptId;
+    if (repo is SupabaseStudentExamRepository && id != null && id.isNotEmpty) {
+      _channel = repo.subscribeAttempt(
+        attemptId: id,
+        onChanged: (row) async {
+          if (_unlocked || !mounted) return;
+          final status = (row['status'] as String?) ?? '';
+          if (status == 'mengerjakan' ||
+              status == 'hadir' ||
+              status == 'aktif') {
+            _unlocked = true;
+            await ExamSecurityService.instance.stopViolationAlarm();
+            await ExamLocalStore.instance.saveLockState(null);
+            if (mounted) widget.onUnlocked();
+          }
+        },
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _channel?.unsubscribe();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
+    final subjectName = widget.subjectName;
+    final violationCount = widget.violationCount;
+    final violationLimit = widget.violationLimit;
+    final onUnlocked = widget.onUnlocked;
     return PopScope(
       canPop: false,
       child: Scaffold(
